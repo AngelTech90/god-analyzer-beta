@@ -1,0 +1,15 @@
+{
+  "capital_ves": 100000,
+  "profit_target_pct": 0.5,
+  "split_factor": 15,
+  "scan_interval_seconds": 60,
+  "max_pages": 999,
+  "concurrency": 4,
+  "headless": true,
+  "payment_methods": ["Banesco", "Mercantil", "Provincial", "Bancamiga", "all-payments"],
+  "include_block_trades": true,
+  "include_verified_scan": true,
+  "include_unverified_scan": true,
+  "db_path": "data/p2p_market.db",
+  "log_path": "logs/cycle.log"
+}
