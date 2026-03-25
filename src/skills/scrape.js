@@ -97,6 +97,13 @@ const ScrapeSkill = {
             // Field 10: Is Online (green dot)
             const is_online = !!tr.querySelector('div[class*="bg-success"], div[style*="background-color: rgb(14, 203, 129)"]');
 
+            // Field 11: Payment Time Mins (e.g. "15 min", "45 min")
+            let pay_time_mins = 15; // default fallback
+            const timeMatch = tr.innerText.match(/(\d+)\s*(min|Minute(s)?)/i);
+            if (timeMatch) {
+              pay_time_mins = parseInt(timeMatch[1], 10);
+            }
+
             parsedAds.push({
               merchant_name,
               orders,
@@ -107,7 +114,8 @@ const ScrapeSkill = {
               max_limit_ves,
               payment_methods: [...new Set(payment_methods)], // dedupe
               requires_verification,
-              is_online
+              is_online,
+              pay_time_mins
             });
           } catch (rowErr) {
             // Suppress individual row parsing errors, let map continue to next row

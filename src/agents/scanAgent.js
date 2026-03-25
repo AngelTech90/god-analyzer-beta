@@ -41,7 +41,7 @@ class ScanAgent {
       }
 
       // 3. Paginate & Scrape
-      const { ads, pages_scraped, total_pages, reason } = await PaginateSkill.scrapeAll(page, { maxPages: max_pages });
+      const { ads, pages_scraped, total_pages, page_metrics, reason } = await PaginateSkill.scrapeAll(page, { maxPages: max_pages, side });
       
       if (ads.length === 0 && reason) {
         throw new Error(`Scraping failed or no ads: ${reason}`);
@@ -49,6 +49,11 @@ class ScanAgent {
 
       // 4. Calculate Liquidity for this specific scan
       const liquidity = LiquiditySkill.compute(ads);
+
+      // Compute global average liquidity per page
+      const globalAvg = page_metrics && page_metrics.length > 0 
+        ? page_metrics.reduce((sum, m) => sum + m.avg_liquidity, 0) / page_metrics.length 
+        : 0;
 
       // 5. Store Snapshot and Ads
       const snapshotId = StorageSkill.insertSnapshot({
@@ -63,11 +68,16 @@ class ScanAgent {
         avg_price: liquidity.avg_price,
         min_price: liquidity.min_price,
         max_price: liquidity.max_price,
-        pages_scraped
+        pages_scraped,
+        global_avg_liquidity_per_page: parseFloat(globalAvg.toFixed(2))
       });
 
       if (snapshotId && ads.length > 0) {
         StorageSkill.insertAds(snapshotId, ads);
+      }
+
+      if (snapshotId && page_metrics && page_metrics.length > 0) {
+        StorageSkill.insertPageMetrics(snapshotId, page_metrics);
       }
 
       console.log(`[ScanAgent] Completed: ${payment_method} | ${side} | Ads: ${ads.length} | USDT: ${liquidity.total_usdt}`);

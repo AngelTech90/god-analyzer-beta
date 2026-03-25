@@ -4,9 +4,10 @@ const PaginateSkill = {
   /**
    * Detects total pages, iterates through each, and calls ScrapeSkill on each page.
    */
-  scrapeAll: async (page, { maxPages = 5 } = {}) => {
+  scrapeAll: async (page, { maxPages = 5, side = 'BUY' } = {}) => {
     try {
       const allAds = [];
+      const pageMetrics = [];
       let currentPage = 1;
       
       // If maxPages is too low (like 5), we override it to a high number to scan ALL pages as requested by the user
@@ -18,10 +19,40 @@ const PaginateSkill = {
         console.log(`[PaginateSkill] Scraping page ${currentPage}...`);
 
         // Scrape current page
-        const { ads, success } = await ScrapeSkill.extractPage(page);
+        let { ads, success } = await ScrapeSkill.extractPage(page);
         
         if (success && ads.length > 0) {
-          allAds.push(...ads);
+          // --- NEW FEATURE: Filter 45 min payment time on SELL side ---
+          if (side === 'SELL') {
+            const originalCount = ads.length;
+            ads = ads.filter(ad => ad.pay_time_mins !== 45);
+            if (ads.length < originalCount) {
+              console.log(`[PaginateSkill] Page ${currentPage}: Filtered out ${originalCount - ads.length} ads with 45-min payment time on SELL side.`);
+            }
+          }
+
+          // --- NEW FEATURE: Page-level Average Liquidity & Top 3 ---
+          if (ads.length > 0) {
+            const sumLiquidity = ads.reduce((sum, ad) => sum + (ad.available_usdt || 0), 0);
+            const avg_liquidity = parseFloat((sumLiquidity / ads.length).toFixed(2));
+            
+            // Sort descending by liquidity to get top 3
+            const sortedByLiq = [...ads].sort((a, b) => (b.available_usdt || 0) - (a.available_usdt || 0));
+            const top_3_ads = sortedByLiq.slice(0, 3).map(ad => ({
+              merchant: ad.merchant_name,
+              usdt: ad.available_usdt,
+              price: ad.price_ves,
+              pay_time: ad.pay_time_mins
+            }));
+
+            pageMetrics.push({
+              page_number: currentPage,
+              avg_liquidity,
+              top_3_ads
+            });
+            
+            allAds.push(...ads);
+          }
         } else if (!success && currentPage === 1) {
           // Empty table on page 1
           console.warn('[PaginateSkill] No ads found on first page.');
@@ -65,11 +96,12 @@ const PaginateSkill = {
       return { 
         ads: allAds, 
         pages_scraped: currentPage, 
-        total_pages: currentPage // we don't know the absolute total, just what we scraped
+        total_pages: currentPage,
+        page_metrics: pageMetrics
       };
     } catch (error) {
       console.error(`[PaginateSkill] Pagination failed at page:`, error.message);
-      return { ads: [], pages_scraped: 0, total_pages: 0, reason: error.message };
+      return { ads: [], pages_scraped: 0, total_pages: 0, page_metrics: [], reason: error.message };
     }
   }
 };
