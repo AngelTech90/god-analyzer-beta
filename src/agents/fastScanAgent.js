@@ -1,3 +1,4 @@
+const LoggerSkill = require("../skills/logger");
 const BrowserSkill = require('../skills/browser');
 const NavigateSkill = require('../skills/navigate');
 const ScrapeSkill = require('../skills/scrape');
@@ -11,7 +12,7 @@ class FastScanAgent {
   }
 
   async runContinuousLoop() {
-    console.log(`[FastScanAgent] Booting ultra-fast 5s velocity scanner for ${this.config.payment_method} ${this.config.side}...`);
+    LoggerSkill.info(`[FastScanAgent] Booting ultra-fast 5s velocity scanner for ${this.config.payment_method} ${this.config.side}...`);
     const { browser, page } = await BrowserSkill.launch();
 
     try {
@@ -20,25 +21,25 @@ class FastScanAgent {
       
       const loop = async () => {
         try {
-          console.log('[FastScanAgent] 🔄 Interval fired. Reloading/Refreshing data...');
+          LoggerSkill.info('[FastScanAgent] 🔄 Interval fired. Reloading/Refreshing data...');
           // Playwright: click the internal refresh button if it exists, or page.reload()
           const refreshBtn = await page.$('svg[class*="refresh"]'); // Binance often uses an SVG icon with "refresh" in class, or we can just try clicking the refresh icon
           if (refreshBtn) {
-            console.log('[FastScanAgent] ♻️ Clicking Binance internal Refresh button...');
+            LoggerSkill.info('[FastScanAgent] ♻️ Clicking Binance internal Refresh button...');
             await refreshBtn.click();
             await page.waitForTimeout(1500); // Give it a sec to fetch new data
           } else {
-            console.log('[FastScanAgent] 🌐 Refresh button not found, executing page.reload()...');
+            LoggerSkill.info('[FastScanAgent] 🌐 Refresh button not found, executing page.reload()...');
             await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
-            await page.waitForSelector('tbody tr', { timeout: 15000 }).catch(() => console.log('Timeout waiting for table after reload'));
+            await page.waitForSelector('tbody tr', { timeout: 15000 }).catch(() => LoggerSkill.info('Timeout waiting for table after reload'));
           }
 
-          console.log('[FastScanAgent] 📊 Extracting page 1 data...');
+          LoggerSkill.info('[FastScanAgent] 📊 Extracting page 1 data...');
           // We ONLY want page 1, so we just extract right away
           const { ads, success, reason } = await ScrapeSkill.extractPage(page);
 
           if (!success) {
-            console.log(`[FastScanAgent] ❌ Extraction failed: ${reason}`);
+            LoggerSkill.info(`[FastScanAgent] ❌ Extraction failed: ${reason}`);
           }
 
           if (success && ads.length > 0) {
@@ -47,7 +48,7 @@ class FastScanAgent {
             
             // Si es la primera iteracion, guardamos y salimos (no hay delta real todavia)
             if (this.previousAds.length === 0) {
-              console.log(`[FastScan: ${this.config.side}] 📸 Snapshot base tomado: ${ads.length} ads. Iniciando tracking...`);
+              LoggerSkill.info(`[FastScan: ${this.config.side}] 📸 Snapshot base tomado: ${ads.length} ads. Iniciando tracking...`);
               this.previousAds = ads;
               // No llamo a setTimeout aca, lo hace al final del try-catch
             } else {
@@ -69,30 +70,30 @@ class FastScanAgent {
                 }
               });
 
-              console.log(`\n======================================================`);
-              console.log(`⏱️  [${this.config.side}] 5s TICK RESULT (Page 1)`);
-              console.log(`======================================================`);
-              console.log(`⬇️  LIQUIDEZ DRENADA/PERDIDA : ${velocity.usdt_drained.toFixed(2)} USDT`);
-              console.log(`⬆️  LIQUIDEZ ENTRANTE/NUEVA  : ${usdt_added.toFixed(2)} USDT`);
-              console.log(`------------------------------------------------------`);
+              LoggerSkill.info(`\n======================================================`);
+              LoggerSkill.info(`⏱️  [${this.config.side}] 5s TICK RESULT (Page 1)`);
+              LoggerSkill.info(`======================================================`);
+              LoggerSkill.info(`⬇️  LIQUIDEZ DRENADA/PERDIDA : ${velocity.usdt_drained.toFixed(2)} USDT`);
+              LoggerSkill.info(`⬆️  LIQUIDEZ ENTRANTE/NUEVA  : ${usdt_added.toFixed(2)} USDT`);
+              LoggerSkill.info(`------------------------------------------------------`);
               
               if (droppedMerchants.length > 0) {
-                console.log(`❌ SE CAYERON (${droppedMerchants.length}): ${droppedMerchants.join(', ')}`);
+                LoggerSkill.info(`❌ SE CAYERON (${droppedMerchants.length}): ${droppedMerchants.join(', ')}`);
               }
               if (drainedMerchants.length > 0) {
-                console.log(`📉 LE BAJARON LIQUIDEZ A (${drainedMerchants.length}): ${drainedMerchants.join(', ')}`);
+                LoggerSkill.info(`📉 LE BAJARON LIQUIDEZ A (${drainedMerchants.length}): ${drainedMerchants.join(', ')}`);
               }
               if (newMerchants.length > 0) {
-                console.log(`🆕 ENTRARON NUEVOS (${newMerchants.length}): ${newMerchants.join(', ')}`);
+                LoggerSkill.info(`🆕 ENTRARON NUEVOS (${newMerchants.length}): ${newMerchants.join(', ')}`);
               }
               if (velocity.usdt_drained === 0 && usdt_added === 0) {
-                console.log(`✅ SIN MOVIMIENTO. Mercado estático.`);
+                LoggerSkill.info(`✅ SIN MOVIMIENTO. Mercado estático.`);
               }
-              console.log(`======================================================\n`);
+              LoggerSkill.info(`======================================================\n`);
 
               // Log if there's significant movement
               if (velocity.usdt_drained > 0 || velocity.ads_dropped > 0) {
-                console.log(`[FastScan: ${this.config.side}] ⚡ VELOCITY TRIGGER: ${velocity.usdt_drained} USDT drained.`);
+                LoggerSkill.info(`[FastScan: ${this.config.side}] ⚡ VELOCITY TRIGGER: ${velocity.usdt_drained} USDT drained.`);
                 StorageSkill.insertVelocityMetrics({
                   timestamp: new Date().toISOString(),
                   payment_method: this.config.payment_method,
@@ -109,7 +110,7 @@ class FastScanAgent {
             }
           }
         } catch (scanErr) {
-          console.error('[FastScanAgent] 5s loop error:', scanErr.message);
+          LoggerSkill.error('[FastScanAgent] 5s loop error:', scanErr.message);
         }
 
         // Schedule next tick after the current one completes
@@ -119,7 +120,7 @@ class FastScanAgent {
       // Start the loop
       loop();
     } catch (error) {
-      console.error(`[FastScanAgent] Initialization error:`, error.message);
+      LoggerSkill.error(`[FastScanAgent] Initialization error:`, error.message);
       await BrowserSkill.close(browser);
     }
   }

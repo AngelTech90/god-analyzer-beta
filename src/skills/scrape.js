@@ -1,3 +1,4 @@
+const LoggerSkill = require("./logger");
 const ScrapeSkill = {
   /**
    * Extracts all ad rows from the current table in the page.
@@ -22,8 +23,26 @@ const ScrapeSkill = {
         rows.forEach(tr => {
           try {
             // Field 1: Merchant Name (looks for anchor with merchantName or text length)
-            const nameEl = tr.querySelector('a[class*="merchantName"], a[href*="/en/ads/user"]');
+            const nameEl = tr.querySelector('a[class*="merchantName"], a[href*="advertiserNo="], a[href*="/en/ads/user"]');
             const merchant_name = nameEl ? nameEl.textContent.trim() : null;
+
+            // Field 12: Direct Ad / Merchant ID
+            let advertiser_no = null;
+            if (nameEl && nameEl.href) {
+              const adMatch = nameEl.href.match(/advertiserNo=([a-zA-Z0-9]+)/);
+              if (adMatch) advertiser_no = adMatch[1];
+            }
+
+            // Field 13: Merchant Type (Plata, Oro, Bloque)
+            // Determined by parsing SVG badges next to the name
+            let merchant_type = 'Plata';
+            const svgs = Array.from(tr.querySelectorAll('svg'));
+            const svgHtml = svgs.map(s => s.outerHTML.toLowerCase()).join(' ');
+            if (svgHtml.includes('block') || svgHtml.includes('diamond') || svgHtml.includes('super')) {
+              merchant_type = 'Bloque';
+            } else if (svgHtml.includes('verified') || svgHtml.includes('gold') || svgHtml.includes('pro')) {
+              merchant_type = 'Oro';
+            }
 
             // If we can't find a merchant name, this might not be an ad row or DOM changed
             if (!merchant_name) return;
@@ -115,7 +134,9 @@ const ScrapeSkill = {
               payment_methods: [...new Set(payment_methods)], // dedupe
               requires_verification,
               is_online,
-              pay_time_mins
+              pay_time_mins,
+              advertiser_no,
+              merchant_type
             });
           } catch (rowErr) {
             // Suppress individual row parsing errors, let map continue to next row
@@ -131,7 +152,7 @@ const ScrapeSkill = {
 
       return { ads, success };
     } catch (error) {
-      console.error('[ScrapeSkill] Failed to extract page:', error.message);
+      LoggerSkill.error('[ScrapeSkill] Failed to extract page:', error.message);
       return { ads: [], success: false, reason: error.message };
     }
   }

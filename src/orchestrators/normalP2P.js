@@ -1,3 +1,4 @@
+const LoggerSkill = require("../skills/logger");
 const pLimit = require('p-limit');
 const ScanAgent = require('../agents/scanAgent');
 
@@ -7,7 +8,7 @@ class NormalP2POrchestrator {
   }
 
   async run() {
-    console.log('[NormalP2POrchestrator] Starting cycle...');
+    LoggerSkill.info('[NormalP2POrchestrator] Starting cycle...');
     const limit = pLimit(this.config.concurrency || 4);
 
     const jobs = [];
@@ -57,7 +58,7 @@ class NormalP2POrchestrator {
     const results = await Promise.all(jobs);
     const duration = (Date.now() - startTime) / 1000;
 
-    console.log(`[NormalP2POrchestrator] Cycle completed in ${duration}s. Total Jobs: ${results.length}`);
+    LoggerSkill.info(`[NormalP2POrchestrator] Cycle completed in ${duration}s. Total Jobs: ${results.length}`);
     return results;
   }
 }

@@ -1,15 +1,17 @@
 {
-  "capital_ves": 150000,
-  "profit_target_pct": 0.5,
+  "capital_ves": 1000, 
+  "capital_usdt": 1000,
+  "profit_target_pct": 0.25,
   "split_factor": 15,
   "scan_interval_seconds": 60,
   "max_pages": 999,
-  "concurrency": 8,
+  "concurrency": 4,
   "headless": true,
-  "payment_methods": ["Banesco"],
-  "include_block_trades": false,
+  "payment_methods": ["Banesco", "Mercantil", "all-payments"],
+  "include_block_trades": true,
   "include_verified_scan": true,
   "include_unverified_scan": true,
   "db_path": "data/p2p_market.db",
-  "log_path": "logs/cycle.log"
+  "log_path": "logs/cycle.log",
+  "whatsapp_chat_name": "Tú"
 }

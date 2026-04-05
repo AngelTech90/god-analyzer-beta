@@ -1,3 +1,4 @@
+const LoggerSkill = require("../skills/logger");
 const pLimit = require('p-limit');
 const ScanAgent = require('../agents/scanAgent');
 
@@ -7,7 +8,7 @@ class BlockTradeOrchestrator {
   }
 
   async run() {
-    console.log('[BlockTradeOrchestrator] Starting cycle...');
+    LoggerSkill.info('[BlockTradeOrchestrator] Starting cycle...');
     const limit = pLimit(this.config.concurrency || 4);
 
     const jobs = [];
@@ -43,7 +44,7 @@ class BlockTradeOrchestrator {
     const results = await Promise.all(jobs);
     const duration = (Date.now() - startTime) / 1000;
 
-    console.log(`[BlockTradeOrchestrator] Cycle completed in ${duration}s. Total Jobs: ${results.length}`);
+    LoggerSkill.info(`[BlockTradeOrchestrator] Cycle completed in ${duration}s. Total Jobs: ${results.length}`);
     return results;
   }
 }

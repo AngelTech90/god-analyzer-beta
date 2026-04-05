@@ -1,20 +1,21 @@
 const MainOrchestrator = require('./src/orchestrators/main');
 const StorageSkill = require('./src/skills/storage');
+const LoggerSkill = require('./src/skills/logger');
 
-console.log('Booting Binance P2P VES Market Intelligence System...');
+LoggerSkill.info('Booting Binance P2P VES Market Intelligence System...');
 
 const orchestrator = new MainOrchestrator();
 
 // Graceful shutdown logic per PRD US-016
 const shutdown = async (signal) => {
-  console.log(`\n[System] Received ${signal}. Shutting down gracefully...`);
+  LoggerSkill.warn(`[System] Received ${signal}. Shutting down gracefully...`);
   
   // Close database connection
   StorageSkill.close();
 
   // Browsers are managed and closed individually by each ScanAgent upon completion, 
   // so we just exit the process once the DB is safely closed.
-  console.log('[System] Exiting process.');
+  LoggerSkill.info('[System] Exiting process.');
   process.exit(0);
 };
 
@@ -23,17 +24,17 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 // Handle uncaught errors to prevent complete crashes
 process.on('uncaughtException', (err) => {
-  console.error('[System] Uncaught Exception:', err);
+  LoggerSkill.error(`[System] Uncaught Exception: ${err.message}\n${err.stack}`);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
-  console.error('[System] Unhandled Rejection at:', promise, 'reason:', reason);
+  LoggerSkill.error(`[System] Unhandled Rejection at: ${promise}, reason: ${reason}`);
 });
 
 // Start the show
 try {
   orchestrator.start();
 } catch (error) {
-  console.error('[System] Fatal error during startup:', error);
+  LoggerSkill.error(`[System] Fatal error during startup: ${error.message}`);
   process.exit(1);
 }

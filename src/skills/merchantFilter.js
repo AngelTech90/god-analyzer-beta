@@ -1,82 +1,76 @@
+const LoggerSkill = require("./logger");
+
 const MerchantFilterSkill = {
   /**
-   * Toggles the "Verified Merchant Ads only" switch when required by the scan job.
+   * Abre el drawer de filtros de Binance, busca el switch de "Verified Merchant Ads only",
+   * lo ajusta según wantVerified (true/false), aplica y cierra el modal usando los
+   * selectores exactos del DOM de Binance provistos por el usuario.
    */
   setVerified: async (page, wantVerified) => {
     try {
-      // Click the more filters button without arbitrary timeout
-      const filterBtn = await page.waitForSelector('button[aria-label="more filter"]', { timeout: 60000 });
+      // 1. Click en el botón de More Filters
+      const filterBtnSelector = 'button[aria-label="more filter"]';
+      const filterBtn = await page.waitForSelector(filterBtnSelector, { state: 'visible', timeout: 8000 }).catch(() => null);
+      
       if (!filterBtn) {
-        console.warn('[MerchantFilterSkill] More filters button not found.');
+        LoggerSkill.warn('[MerchantFilterSkill] Botón de filtros no encontrado. Intentando continuar...');
         return { success: false, reason: 'btn_not_found' };
       }
       
       await filterBtn.click();
       
-      // Wait for drawer to appear (e.g., div.headline3 containing "More Filters" or similar)
-      // Usually, the filter button opens a dropdown/modal with a verified switch inside.
-      await page.waitForTimeout(1000); // Allow drawer to animate
+      // Esperar a que el Drawer (modal) se anime y aparezca
+      const drawerSelector = 'div[aria-label="drawer"]';
+      await page.waitForSelector(drawerSelector, { state: 'visible', timeout: 5000 });
       
-      // Locate the switch adjacent to "Verified Merchant Ads only"
-      // Looking for switch by role
-      const switches = await page.$$('div[role="switch"]');
-      
-      let targetSwitch = null;
-      let currentState = null;
-
-      // Identify the switch that controls Verified Merchants
-      for (const sw of switches) {
-        // Look at parent or sibling text
-        const textContext = await page.evaluate(el => {
-          let parent = el.parentElement;
-          while (parent && parent.innerText.length < 50) {
-            if (parent.innerText.toLowerCase().includes('verified') || parent.innerText.toLowerCase().includes('pro')) {
-              return parent.innerText;
-            }
-            parent = parent.parentElement;
-          }
-          return '';
-        }, sw);
-
-        // Fallback: aria-label matching 'switch' and is the first/only switch typically
-        if (textContext || switches.length === 1) {
-          targetSwitch = sw;
-          const ariaChecked = await sw.getAttribute('aria-checked');
-          currentState = ariaChecked === 'true';
-          break;
-        }
-      }
+      // 2. Ubicar el switch exacto
+      const switchSelector = 'div[aria-label="drawer"] div[role="switch"]';
+      const targetSwitch = await page.waitForSelector(switchSelector, { state: 'visible', timeout: 5000 }).catch(() => null);
 
       if (!targetSwitch) {
-        console.warn('[MerchantFilterSkill] Verified Merchant switch not found in drawer.');
+        LoggerSkill.warn('[MerchantFilterSkill] Switch de Verificado no encontrado en el drawer.');
+        await page.keyboard.press('Escape'); // Cerrar drawer
         return { success: false, reason: 'switch_not_found' };
       }
+
+      const ariaChecked = await targetSwitch.getAttribute('aria-checked');
+      const currentState = ariaChecked === 'true';
 
       let toggled = false;
       if ((wantVerified && !currentState) || (!wantVerified && currentState)) {
         await targetSwitch.click();
         toggled = true;
+        await page.waitForTimeout(500); // Pequeña pausa tras el click
       }
 
-      // Find the apply button
-      // Typically button.bn-button__primary containing 'Confirm' or 'Apply'
-      const applyBtn = await page.$('button.bn-button__primary');
+      // 3. Click en Apply
+      const applyBtnSelector = 'div[aria-label="drawer"] button.bn-button__primary';
+      const applyBtn = await page.$(applyBtnSelector);
+      
       if (applyBtn) {
         await applyBtn.click();
+        await page.waitForTimeout(1000); // Esperar que aplique y cierre
       } else {
-        // If there's no apply button, it might just close when clicking outside or hitting escape
-        await page.keyboard.press('Escape');
+        LoggerSkill.warn('[MerchantFilterSkill] Botón Apply no encontrado.');
       }
 
-      // Wait 2 seconds for table to re-render
-      await page.waitForTimeout(2000);
+      // 4. Cerrar el modal clickeando la X (SVG role="button") si sigue abierto
+      const closeSvgSelector = 'div[aria-label="drawer"] svg[role="button"]';
+      const closeBtn = await page.$(closeSvgSelector);
+      if (closeBtn) {
+        const isVisible = await closeBtn.isVisible().catch(() => false);
+        if (isVisible) {
+          await closeBtn.click();
+          await page.waitForTimeout(500);
+        }
+      }
 
       const finalState = toggled ? wantVerified : currentState;
-      console.log(`[MerchantFilterSkill] Verified toggle: wanted=${wantVerified}, final=${finalState}`);
-
       return { success: true, currentState: finalState ? 'VERIFIED' : 'ALL' };
+
     } catch (error) {
-      console.warn(`[MerchantFilterSkill] Error setting verified filter: ${error.message}`);
+      LoggerSkill.warn(`[MerchantFilterSkill] Error general: ${error.message}`);
+      await page.keyboard.press('Escape').catch(() => {});
       return { success: false, reason: error.message };
     }
   }

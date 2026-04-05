@@ -5,6 +5,8 @@ const BlockTradeOrchestrator = require('./blockTrade');
 const StorageSkill = require('../skills/storage');
 const LiquiditySkill = require('../skills/liquidity');
 const ProfitSkill = require('../skills/profit');
+const LoggerSkill = require('../skills/logger');
+const StrategyOrchestrator = require('./strategy');
 
 class MainOrchestrator {
   constructor() {
@@ -12,15 +14,16 @@ class MainOrchestrator {
     this.config = null;
     this.cycleCount = 0;
     this.isRunning = false;
+    this.lastCleanupDate = new Date().getDate(); // Track day for cleanup
   }
 
   loadConfig() {
     try {
       const raw = fs.readFileSync(this.configPath, 'utf-8');
       this.config = JSON.parse(raw);
-      console.log('[MainOrchestrator] Config loaded successfully.');
+      LoggerSkill.info('[MainOrchestrator] Config loaded successfully.');
     } catch (error) {
-      console.error('[MainOrchestrator] Failed to load config:', error.message);
+      LoggerSkill.error(`[MainOrchestrator] Failed to load config: ${error.message}`);
       process.exit(1);
     }
   }
@@ -29,7 +32,7 @@ class MainOrchestrator {
     this.loadConfig();
     StorageSkill.init(this.config.db_path || 'data/p2p_market.db');
 
-    console.log(`[MainOrchestrator] Starting continuous market intelligence. Interval: ${this.config.scan_interval_seconds}s`);
+    LoggerSkill.info(`[MainOrchestrator] Starting continuous market intelligence. Interval: ${this.config.scan_interval_seconds}s`);
     
     // Run first cycle immediately
     this.runCycle();
@@ -39,7 +42,7 @@ class MainOrchestrator {
       if (!this.isRunning) {
         this.runCycle();
       } else {
-        console.warn('[MainOrchestrator] Previous cycle still running. Skipping this interval to avoid overlap.');
+        LoggerSkill.warn('[MainOrchestrator] Previous cycle still running. Skipping this interval to avoid overlap.');
       }
     }, this.config.scan_interval_seconds * 1000);
   }
@@ -50,9 +53,17 @@ class MainOrchestrator {
     const cycleStart = Date.now();
     const cycleTs = new Date().toISOString();
     
-    console.log(`\n═══════════════════════════════════════════`);
-    console.log(`CYCLE #${this.cycleCount} — ${cycleTs}`);
-    console.log(`═══════════════════════════════════════════`);
+    // Database Cleanup Check (Run once a day)
+    const currentDay = new Date().getDate();
+    if (currentDay !== this.lastCleanupDate) {
+      LoggerSkill.info('[MainOrchestrator] New day detected. Running daily database cleanup.');
+      StorageSkill.cleanupOldData(7); // Keep 7 days of logs
+      this.lastCleanupDate = currentDay;
+    }
+
+    LoggerSkill.info(`═══════════════════════════════════════════`);
+    LoggerSkill.info(`CYCLE #${this.cycleCount} — ${cycleTs}`);
+    LoggerSkill.info(`═══════════════════════════════════════════`);
 
     try {
       // 1. Dispatch Normal P2P
@@ -67,27 +78,26 @@ class MainOrchestrator {
       }
 
       // 3. Aggregate results & Compute Signals
-      this.processResults(normalResults, cycleTs, 'NORMAL');
+      this.processResults(normalResults, cycleTs, 'NORMAL', blockResults);
       if (blockResults.length > 0) {
-        this.processResults(blockResults, cycleTs, 'BLOCK');
+        this.processResults(blockResults, cycleTs, 'BLOCK', []);
       }
 
     } catch (error) {
-      console.error('[MainOrchestrator] Cycle failed:', error.message);
+      LoggerSkill.error(`[MainOrchestrator] Cycle failed: ${error.message}`);
     } finally {
       const cycleTime = Math.floor((Date.now() - cycleStart) / 1000);
-      console.log(`\nCycle time: ${cycleTime}s | Next in: ${this.config.scan_interval_seconds}s`);
-      console.log(`═══════════════════════════════════════════\n`);
+      LoggerSkill.info(`Cycle time: ${cycleTime}s | Next in: ${this.config.scan_interval_seconds}s`);
+      LoggerSkill.info(`═══════════════════════════════════════════`);
       this.isRunning = false;
     }
   }
 
-  processResults(results, snapshot_ts, trade_type) {
+  processResults(results, snapshot_ts, trade_type, blockResults) {
     const paymentMethods = this.config.payment_methods || [];
-    const capitalRaw = this.config.capital_ves || 250000;
-    const targetPct = this.config.profit_target_pct || 0.5;
-
-    console.log(`\nPAYMENT    SIDE   ADS   USDT       AVG PRICE`);
+    const capitalRaw = this.config.capital_usdt || 1000;
+    
+    // LoggerSkill.info(`PAYMENT    SIDE   ADS   USDT       AVG PRICE`);
     
     paymentMethods.forEach(pm => {
       // Find results for this payment method
@@ -105,8 +115,8 @@ class MainOrchestrator {
       const sellMetrics = LiquiditySkill.compute(sellAds);
 
       // Print table rows
-      console.log(`${pm.padEnd(10)} BUY    ${buyAds.length.toString().padEnd(5)} ${buyMetrics.total_usdt.toString().padEnd(10)} ${buyMetrics.avg_price}`);
-      console.log(`${pm.padEnd(10)} SELL   ${sellAds.length.toString().padEnd(5)} ${sellMetrics.total_usdt.toString().padEnd(10)} ${sellMetrics.avg_price}`);
+      LoggerSkill.info(`${pm.padEnd(10)} BUY    ${buyAds.length.toString().padEnd(5)} ${buyMetrics.total_usdt.toString().padEnd(10)} ${buyMetrics.avg_price}`);
+      LoggerSkill.info(`${pm.padEnd(10)} SELL   ${sellAds.length.toString().padEnd(5)} ${sellMetrics.total_usdt.toString().padEnd(10)} ${sellMetrics.avg_price}`);
 
       // Compute Direction
       const directionObj = LiquiditySkill.direction(buyMetrics, sellMetrics);
@@ -122,36 +132,32 @@ class MainOrchestrator {
         imbalance_pct: directionObj.imbalance_pct
       });
 
-      console.log(`\nLIQUIDITY DIRECTION (${trade_type}):`);
-      console.log(`${pm}  → ${directionObj.direction}  (Demand ${directionObj.demand_usdt} vs Offer ${directionObj.offer_usdt}, Diff: ${directionObj.imbalance_pct}%)`);
+      LoggerSkill.info(`LIQUIDITY DIRECTION (${trade_type}): ${pm}  → ${directionObj.direction}  (Demand ${directionObj.demand_usdt} vs Offer ${directionObj.offer_usdt}, Diff: ${directionObj.imbalance_pct}%)`);
 
-      // Compute Profit Signal (Only makes sense for NORMAL trades typically)
+      // Run HFT Strategies (Only makes sense for NORMAL trades typically)
       if (trade_type === 'NORMAL') {
-        const { rounded_capital } = ProfitSkill.roundCapital(capitalRaw);
-        const signal = ProfitSkill.compute({
+        const strategyOrchestrator = new StrategyOrchestrator(this.config);
+        
+        // Find best buy price for conversion math
+        const currentBuyPrice = Math.min(...buyAds.map(a => a.price_ves).filter(p => p > 0));
+
+        let blockBuyAds = [];
+        let blockSellAds = [];
+        if (blockResults && blockResults.length > 0) {
+           const bBuyJobs = blockResults.filter(r => r.config && r.config.payment_method === pm && r.config.side === 'BUY');
+           const bSellJobs = blockResults.filter(r => r.config && r.config.payment_method === pm && r.config.side === 'SELL');
+           bBuyJobs.forEach(job => blockBuyAds.push(...(job.ads || [])));
+           bSellJobs.forEach(job => blockSellAds.push(...(job.ads || [])));
+        }
+
+        strategyOrchestrator.evaluateMarket({
           buyAds,
           sellAds,
-          roundedCapital: rounded_capital,
-          targetPct
+          blockBuyAds,
+          blockSellAds,
+          velocityMetrics: null, // Will be linked via FastScanAgent directly in future iteration
+          currentBuyPrice
         });
-
-        // Store Profit Signal
-        StorageSkill.insertProfitSignal({
-          snapshot_ts,
-          payment_method: pm,
-          capital_ves: rounded_capital,
-          buy_price: signal.buy_price,
-          sell_price: signal.sell_price,
-          spread_ves: signal.spread_ves,
-          profit_ves: signal.profit_ves,
-          profit_pct: signal.profit_pct,
-          is_opportunity: signal.is_opportunity
-        });
-
-        console.log(`\nPROFIT SIGNAL (capital: ${rounded_capital} VES):`);
-        console.log(`Buy @ ${signal.buy_price} | Sell @ ${signal.sell_price} | Spread: ${signal.spread_ves}`);
-        const oppText = signal.is_opportunity ? `← OPPORTUNITY FOUND (>= ${targetPct}%)` : `← BELOW TARGET (${targetPct}%)`;
-        console.log(`Profit: ${signal.profit_ves} VES (${signal.profit_pct}%) ${oppText}`);
       }
     });
   }

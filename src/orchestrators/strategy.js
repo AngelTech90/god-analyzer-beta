@@ -1,6 +1,7 @@
 const ConversionSkill = require('../skills/conversion');
 const FeeSkill = require('../skills/fee');
 const StorageSkill = require('../skills/storage');
+const LoggerSkill = require('../skills/logger');
 
 class StrategyOrchestrator {
   constructor(config) {
@@ -15,7 +16,7 @@ class StrategyOrchestrator {
   evaluateMarket(marketData) {
     const { buyAds, sellAds, blockBuyAds, blockSellAds, velocityMetrics, currentBuyPrice } = marketData;
 
-    console.log(`\n[StrategyOrchestrator] Evaluating market for ${this.config.payment_method} | Capital: ${this.config.capital_usdt} USDT`);
+    LoggerSkill.info(`[StrategyOrchestrator] Evaluating market for ${this.config.payment_method} | Capital: ${this.config.capital_usdt} USDT`);
 
     // 1. Evaluate Standard Cycle
     this.evaluateStandardCycle(buyAds, sellAds, currentBuyPrice);
@@ -46,7 +47,7 @@ class StrategyOrchestrator {
       const profit = FeeSkill.standardProfit(bestBuy.price_ves, bestSell.price_ves, this.config.capital_usdt);
 
       if (profit.net_profit_pct > 0) {
-        console.log(`[Strategy: STANDARD] Found cycle! Expected Profit: ${profit.net_profit_pct}%`);
+        LoggerSkill.signal(`[STANDARD] Cycle! Expected Profit: ${profit.net_profit_pct}%`);
         StorageSkill.insertStrategySignal({
           timestamp: new Date().toISOString(),
           strategy_type: 'STANDARD',
@@ -85,7 +86,7 @@ class StrategyOrchestrator {
     const profit = FeeSkill.volatileProfit(ourBuyBackPrice, highestBidAd.price_ves, theoreticalUsdt);
 
     if (profit.net_profit_pct > 0.3) { // Threshold for direct sell
-      console.log(`[Strategy: DIRECT_SELL] Gap found! Sell @ ${highestBidAd.price_ves} | Buy back @ ${ourBuyBackPrice}. Expected Profit: ${profit.net_profit_pct}%`);
+      LoggerSkill.signal(`[DIRECT_SELL] Gap found! Sell @ ${highestBidAd.price_ves} | Buy back @ ${ourBuyBackPrice}. Expected Profit: ${profit.net_profit_pct}%`);
       StorageSkill.insertStrategySignal({
         timestamp: new Date().toISOString(),
         strategy_type: 'DIRECT_SELL',
@@ -102,7 +103,7 @@ class StrategyOrchestrator {
     // If block trades have huge liquidity, we enter Volatile Mode
     const blockLiquidity = blockBuyAds.reduce((sum, ad) => sum + ad.available_usdt, 0);
     if (blockLiquidity > 50000 && !this.isVolatileMode) {
-      console.log(`[Strategy: VOLATILE] Massive block liquidity detected (${blockLiquidity} USDT). Entering VOLATILE MODE.`);
+      LoggerSkill.warn(`[Strategy: VOLATILE] Massive block liquidity detected (${blockLiquidity} USDT). Entering VOLATILE MODE.`);
       this.isVolatileMode = true;
     }
 
@@ -116,7 +117,7 @@ class StrategyOrchestrator {
     // 3. The Execution: Monitor 5s Velocity for sudden drops
     // If velocityMetrics show high 'usdt_drained' (e.g., > 5000 USDT in 5s)
     if (velocityMetrics && velocityMetrics.usdt_drained > 5000) {
-      console.log(`[Strategy: VOLATILE] 🚨 CRASH SIGNAL! ${velocityMetrics.usdt_drained} USDT drained in 5s! Executing TAKER SELL dump!`);
+      LoggerSkill.signal(`[VOLATILE] 🚨 CRASH SIGNAL! ${velocityMetrics.usdt_drained} USDT drained in 5s! Executing TAKER SELL dump!`);
       
       StorageSkill.insertStrategySignal({
         timestamp: new Date().toISOString(),

@@ -1,26 +1,23 @@
 const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
+const LoggerSkill = require('./logger');
 
 let db;
+let isLocked = false; // Application-level lock to prevent event loop blocking during VACUUM
 
 const StorageSkill = {
   init: (dbPath) => {
     try {
-      // Ensure directory exists
       const dir = path.dirname(dbPath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
 
-      db = new Database(dbPath, {
-        // verbose: console.log // Uncomment for debugging
-      });
-      
-      // Enable WAL mode for better concurrency and performance
+      // Increase default 5000ms busy timeout to 30000ms just in case
+      db = new Database(dbPath, { timeout: 30000 });
       db.pragma('journal_mode = WAL');
 
-      // Create Tables
       db.exec(`
         CREATE TABLE IF NOT EXISTS snapshots (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,7 +38,7 @@ const StorageSkill = {
 
         CREATE TABLE IF NOT EXISTS ads (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          snapshot_id INTEGER REFERENCES snapshots(id),
+          snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE CASCADE,
           merchant_name TEXT,
           orders INTEGER,
           completion_pct REAL,
@@ -57,7 +54,7 @@ const StorageSkill = {
 
         CREATE TABLE IF NOT EXISTS page_metrics (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          snapshot_id INTEGER REFERENCES snapshots(id),
+          snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE CASCADE,
           page_number INTEGER,
           avg_liquidity REAL,
           top_3_ads TEXT
@@ -108,15 +105,18 @@ const StorageSkill = {
           ads_added INTEGER
         );
       `);
-      console.log(`[StorageSkill] Database initialized successfully at ${dbPath}`);
+      LoggerSkill.info(`[StorageSkill] Database initialized successfully at ${dbPath}`);
     } catch (error) {
-      console.error('[StorageSkill] Database initialization failed:', error.message);
-      // Non-blocking approach per PRD
+      LoggerSkill.error(`[StorageSkill] Database initialization failed: ${error.message}`);
     }
   },
 
   insertSnapshot: (data) => {
     if (!db) return null;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping snapshot insert.');
+      return null;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO snapshots (
@@ -133,13 +133,17 @@ const StorageSkill = {
       });
       return info.lastInsertRowid;
     } catch (error) {
-      console.error('[StorageSkill] Error inserting snapshot:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error inserting snapshot: ${error.message}`);
       return null;
     }
   },
 
   insertAds: (snapshotId, ads) => {
     if (!db || !ads || ads.length === 0) return;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping ads insert.');
+      return;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO ads (
@@ -174,12 +178,16 @@ const StorageSkill = {
       
       insertMany(ads);
     } catch (error) {
-      console.error('[StorageSkill] Error bulk inserting ads:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error bulk inserting ads: ${error.message}`);
     }
   },
 
   insertPageMetrics: (snapshotId, metricsArray) => {
     if (!db || !metricsArray || metricsArray.length === 0) return;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping metrics insert.');
+      return;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO page_metrics (
@@ -202,12 +210,16 @@ const StorageSkill = {
       
       insertMany(metricsArray);
     } catch (error) {
-      console.error('[StorageSkill] Error bulk inserting page metrics:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error bulk inserting page metrics: ${error.message}`);
     }
   },
 
   insertLiquidity: (data) => {
     if (!db) return;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping liquidity insert.');
+      return;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO liquidity (
@@ -218,12 +230,16 @@ const StorageSkill = {
       `);
       stmt.run(data);
     } catch (error) {
-      console.error('[StorageSkill] Error inserting liquidity:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error inserting liquidity: ${error.message}`);
     }
   },
 
   insertProfitSignal: (data) => {
     if (!db) return;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping profit signal insert.');
+      return;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO profit_signals (
@@ -239,12 +255,16 @@ const StorageSkill = {
       }
       stmt.run(data);
     } catch (error) {
-      console.error('[StorageSkill] Error inserting profit signal:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error inserting profit signal: ${error.message}`);
     }
   },
 
   insertVelocityMetrics: (data) => {
     if (!db) return;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping velocity metrics insert.');
+      return;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO velocity_metrics (
@@ -255,12 +275,16 @@ const StorageSkill = {
       `);
       stmt.run(data);
     } catch (error) {
-      console.error('[StorageSkill] Error inserting velocity metrics:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error inserting velocity metrics: ${error.message}`);
     }
   },
 
   insertStrategySignal: (data) => {
     if (!db) return;
+    if (isLocked) {
+      LoggerSkill.warn('[StorageSkill] Database is locked for maintenance, skipping strategy signal insert.');
+      return;
+    }
     try {
       const stmt = db.prepare(`
         INSERT INTO strategy_signals (
@@ -271,7 +295,44 @@ const StorageSkill = {
       `);
       stmt.run(data);
     } catch (error) {
-      console.error('[StorageSkill] Error inserting strategy signal:', error.message);
+      LoggerSkill.error(`[StorageSkill] Error inserting strategy signal: ${error.message}`);
+    }
+  },
+
+  cleanupOldData: (daysToKeep = 7) => {
+    if (!db) return;
+    if (isLocked) return;
+
+    try {
+      isLocked = true; // Lock DB across agents to prevent VACUUM crashes
+      LoggerSkill.info(`[StorageSkill] Running DB Cleanup. Deleting records older than ${daysToKeep} days...`);
+      
+      const transaction = db.transaction(() => {
+        const dateThreshold = `date('now', '-${daysToKeep} days')`;
+
+        // Delete child records first to maintain relational integrity (even if we added ON DELETE CASCADE just now, 
+        // older tables might not have it unless we recreate the DB)
+        db.prepare(`DELETE FROM ads WHERE snapshot_id IN (SELECT id FROM snapshots WHERE snapshot_ts < ${dateThreshold})`).run();
+        db.prepare(`DELETE FROM page_metrics WHERE snapshot_id IN (SELECT id FROM snapshots WHERE snapshot_ts < ${dateThreshold})`).run();
+        
+        // Delete parent records
+        db.prepare(`DELETE FROM snapshots WHERE snapshot_ts < ${dateThreshold}`).run();
+        db.prepare(`DELETE FROM liquidity WHERE snapshot_ts < ${dateThreshold}`).run();
+        db.prepare(`DELETE FROM profit_signals WHERE snapshot_ts < ${dateThreshold}`).run();
+        db.prepare(`DELETE FROM strategy_signals WHERE timestamp < ${dateThreshold}`).run();
+        db.prepare(`DELETE FROM velocity_metrics WHERE timestamp < ${dateThreshold}`).run();
+      });
+
+      transaction();
+      
+      // Free up disk space after massive deletions
+      db.exec('VACUUM');
+      
+      LoggerSkill.info(`[StorageSkill] DB Cleanup complete and vacuumed.`);
+    } catch (error) {
+      LoggerSkill.error(`[StorageSkill] Error during DB cleanup: ${error.message}`);
+    } finally {
+      isLocked = false; // Release lock regardless of outcome
     }
   },
 
@@ -285,7 +346,7 @@ const StorageSkill = {
         return stmt.run(params);
       }
     } catch (error) {
-      console.error('[StorageSkill] Query error:', error.message);
+      LoggerSkill.error(`[StorageSkill] Query error: ${error.message}`);
       return null;
     }
   },
@@ -293,7 +354,7 @@ const StorageSkill = {
   close: () => {
     if (db) {
       db.close();
-      console.log('[StorageSkill] Database connection closed.');
+      LoggerSkill.info('[StorageSkill] Database connection closed.');
     }
   }
 };

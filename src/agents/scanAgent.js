@@ -1,3 +1,4 @@
+const LoggerSkill = require("../skills/logger");
 const BrowserSkill = require('../skills/browser');
 const NavigateSkill = require('../skills/navigate');
 const FilterSkill = require('../skills/filter');
@@ -13,12 +14,12 @@ class ScanAgent {
 
   async execute(retries = 2) {
     let browser, page;
-    const { url, payment_method, side, trade_type, merchant_filter, ves_amount, max_pages } = this.config;
+    const { url, payment_method, side, trade_type, merchant_filter, ves_amount, max_pages, use_headless } = this.config;
 
     try {
-      console.log(`[ScanAgent] Starting job: ${payment_method} | ${side} | ${trade_type} | ${merchant_filter}`);
+      LoggerSkill.info(`[ScanAgent] Starting job: ${payment_method} | ${side} | ${trade_type} | ${merchant_filter}`);
       
-      const browserState = await BrowserSkill.launch();
+      const browserState = use_headless ? await BrowserSkill.launchHeadless() : await BrowserSkill.launch();
       browser = browserState.browser;
       page = browserState.page;
 
@@ -31,13 +32,13 @@ class ScanAgent {
         // Amount Filter
         if (ves_amount) {
           const filterRes = await FilterSkill.setAmount(page, ves_amount);
-          if (!filterRes.success) console.warn(`[ScanAgent] Amount filter issue: ${filterRes.reason}`);
+          if (!filterRes.success) LoggerSkill.warn(`[ScanAgent] Amount filter issue: ${filterRes.reason}`);
         }
 
         // Merchant Filter (Verified/All)
         const wantVerified = merchant_filter === 'VERIFIED';
         const merchRes = await MerchantFilterSkill.setVerified(page, wantVerified);
-        if (!merchRes.success) console.warn(`[ScanAgent] Merchant filter issue: ${merchRes.reason}`);
+        if (!merchRes.success) LoggerSkill.warn(`[ScanAgent] Merchant filter issue: ${merchRes.reason}`);
       }
 
       // 3. Paginate & Scrape
@@ -80,23 +81,23 @@ class ScanAgent {
         StorageSkill.insertPageMetrics(snapshotId, page_metrics);
       }
 
-      console.log(`[ScanAgent] Completed: ${payment_method} | ${side} | Ads: ${ads.length} | USDT: ${liquidity.total_usdt}`);
+      LoggerSkill.info(`[ScanAgent] Completed: ${payment_method} | ${side} | Ads: ${ads.length} | USDT: ${liquidity.total_usdt}`);
 
       return { ads, snapshot_id: snapshotId, liquidity, config: this.config };
 
     } catch (error) {
-      console.error(`[ScanAgent] Error in ${payment_method} ${side}:`, error.message);
+      LoggerSkill.error(`[ScanAgent] Error in ${payment_method} ${side}:`, error.message);
       
       if (retries > 0) {
-        console.log(`[ScanAgent] Retrying... (${retries} left)`);
-        await BrowserSkill.close(browser);
+        LoggerSkill.info(`[ScanAgent] Retrying... (${retries} left)`);
+        await BrowserSkill.close(browser, page);
         return await this.execute(retries - 1);
       } else {
-        console.error(`[ScanAgent] Max retries reached for ${payment_method} ${side}`);
+        LoggerSkill.error(`[ScanAgent] Max retries reached for ${payment_method} ${side}`);
         return { ads: [], snapshot_id: null, liquidity: LiquiditySkill.compute([]), config: this.config, error: error.message };
       }
     } finally {
-      await BrowserSkill.close(browser);
+      await BrowserSkill.close(browser, page);
     }
   }
 }

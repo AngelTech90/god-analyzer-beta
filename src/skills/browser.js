@@ -1,14 +1,42 @@
 const { chromium } = require('playwright');
+const LoggerSkill = require('./logger');
 
 const BrowserSkill = {
   /**
-   * Launches a new browser and returns the browser instance and a configured page.
-   * Includes anti-detection and resource blocking to save RAM.
+   * Connects to the user's existing Chrome profile via CDP instead of launching a new headless one.
+   * This bypasses Binance cookie banners, captchas, and massively saves RAM by sharing contexts.
    */
-  launch: async ({ headless = true } = {}) => {
+  launch: async () => {
+    try {
+      const browser = await chromium.connectOverCDP('http://localhost:9222', { timeout: 30000 });
+      const context = browser.contexts()[0];
+      const page = await context.newPage();
+
+      // Intercept and abort unnecessary requests to save RAM and speed up loads
+      await page.route('**/*', (route) => {
+        const type = route.request().resourceType();
+        // Block images and media to keep the tab extremely light. Stylesheets and fonts allowed.
+        if (['image', 'media'].includes(type)) { 
+          route.abort();
+        } else {
+          route.continue();
+        }
+      });
+
+      return { browser, page };
+    } catch (error) {
+      LoggerSkill.error(`[BrowserSkill] Failed to connect via CDP: ${error.message}`);
+      throw error;
+    }
+  },
+
+  /**
+   * Launches a fresh headless Chromium instance for heavy, read-only parallel scraping.
+   */
+  launchHeadless: async () => {
     try {
       const browser = await chromium.launch({
-        headless,
+        headless: true,
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
@@ -20,7 +48,6 @@ const BrowserSkill = {
         ]
       });
 
-      // Realistic User-Agent to avoid detection
       const context = await browser.newContext({
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
         viewport: { width: 1920, height: 1080 },
@@ -29,7 +56,6 @@ const BrowserSkill = {
         locale: 'en-US',
       });
 
-      // Add stealth scripts
       await context.addInitScript(() => {
         Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
         window.chrome = { runtime: {} };
@@ -37,11 +63,8 @@ const BrowserSkill = {
 
       const page = await context.newPage();
 
-      // Intercept and abort unnecessary requests to save RAM and speed up loads
       await page.route('**/*', (route) => {
-        const type = route.request().resourceType();
-        // console.log("Route request:", type);
-        if (['image', 'media'].includes(type)) { // Let stylesheets and fonts load just in case
+        if (['image', 'media'].includes(route.request().resourceType())) {
           route.abort();
         } else {
           route.continue();
@@ -50,32 +73,25 @@ const BrowserSkill = {
 
       return { browser, page };
     } catch (error) {
-      console.error('[BrowserSkill] Failed to launch browser:', error.message);
+      LoggerSkill.error(`[BrowserSkill] Failed to launch headless browser: ${error.message}`);
       throw error;
     }
   },
 
   /**
-   * Recycles a browser (closes it and launches a new one) to prevent memory leaks
+   * Closes the browser CDP connection and the specific page (tab) that was opened.
+   * Does NOT kill the user's actual Chrome process.
    */
-  recycle: async (browser, options = { headless: true }) => {
-    console.log('[BrowserSkill] Recycling browser instance...');
-    if (browser) {
-      await BrowserSkill.close(browser);
-    }
-    return await BrowserSkill.launch(options);
-  },
-
-  /**
-   * Closes the browser gracefully
-   */
-  close: async (browser) => {
+  close: async (browser, page = null) => {
     try {
+      if (page) {
+        await page.close().catch(() => {});
+      }
       if (browser) {
-        await browser.close();
+        await browser.close().catch(() => {});
       }
     } catch (error) {
-      console.error('[BrowserSkill] Error closing browser:', error.message);
+      LoggerSkill.error(`[BrowserSkill] Error closing browser connection: ${error.message}`);
     }
   }
 };

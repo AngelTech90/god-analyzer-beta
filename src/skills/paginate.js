@@ -1,3 +1,4 @@
+const LoggerSkill = require("./logger");
 const ScrapeSkill = require('./scrape');
 
 const PaginateSkill = {
@@ -13,10 +14,10 @@ const PaginateSkill = {
       // If maxPages is too low (like 5), we override it to a high number to scan ALL pages as requested by the user
       const limit = maxPages < 100 ? 999 : maxPages;
 
-      console.log(`[PaginateSkill] Max pages allowed: ${limit} (Scanning ALL available pages)`);
+      LoggerSkill.info(`[PaginateSkill] Max pages allowed: ${limit} (Scanning ALL available pages)`);
 
       while (currentPage <= limit) {
-        console.log(`[PaginateSkill] Scraping page ${currentPage}...`);
+        LoggerSkill.info(`[PaginateSkill] Scraping page ${currentPage}...`);
 
         // Scrape current page
         let { ads, success } = await ScrapeSkill.extractPage(page);
@@ -27,7 +28,7 @@ const PaginateSkill = {
             const originalCount = ads.length;
             ads = ads.filter(ad => ad.pay_time_mins !== 45);
             if (ads.length < originalCount) {
-              console.log(`[PaginateSkill] Page ${currentPage}: Filtered out ${originalCount - ads.length} ads with 45-min payment time on SELL side.`);
+              LoggerSkill.info(`[PaginateSkill] Page ${currentPage}: Filtered out ${originalCount - ads.length} ads with 45-min payment time on SELL side.`);
             }
           }
 
@@ -55,20 +56,20 @@ const PaginateSkill = {
           }
         } else if (!success && currentPage === 1) {
           // Empty table on page 1
-          console.warn('[PaginateSkill] No ads found on first page.');
+          LoggerSkill.warn('[PaginateSkill] No ads found on first page.');
           break;
         }
 
         // Find the "Next" button
         const nextBtn = await page.$('button[aria-label="Next page"], div.bn-pagination-next, button#next-page');
         if (!nextBtn) {
-          console.log('[PaginateSkill] Next button not found. Assuming reached end.');
+          LoggerSkill.info('[PaginateSkill] Next button not found. Assuming reached end.');
           break;
         }
 
         const isDisabled = await nextBtn.evaluate(b => b.hasAttribute('disabled') || b.classList.contains('disabled'));
         if (isDisabled) {
-          console.log('[PaginateSkill] Next button is disabled. Reached end.');
+          LoggerSkill.info('[PaginateSkill] Next button is disabled. Reached end.');
           break;
         }
 
@@ -91,7 +92,7 @@ const PaginateSkill = {
       // Mathematical verification of total ads as requested:
       // Ads = (Ads per page * (Last Page - 1)) + Ads on last page
       // We already collected all of them in allAds array, so allAds.length is the exact mathematical total.
-      console.log(`[PaginateSkill] Scanned ${currentPage} pages. Total extracted ads: ${allAds.length}`);
+      LoggerSkill.info(`[PaginateSkill] Scanned ${currentPage} pages. Total extracted ads: ${allAds.length}`);
 
       return { 
         ads: allAds, 
@@ -100,7 +101,7 @@ const PaginateSkill = {
         page_metrics: pageMetrics
       };
     } catch (error) {
-      console.error(`[PaginateSkill] Pagination failed at page:`, error.message);
+      LoggerSkill.error(`[PaginateSkill] Pagination failed at page:`, error.message);
       return { ads: [], pages_scraped: 0, total_pages: 0, page_metrics: [], reason: error.message };
     }
   }
