@@ -7,11 +7,13 @@ const WhatsappSkill = require('../skills/whatsapp');
 const BrowserSkill = require('../skills/browser');
 const NavigateSkill = require('../skills/navigate');
 const FilterSkill = require('../skills/filter');
+const MerchantFilterSkill = require('../skills/merchantFilter');
 const ScrapeSkill = require('../skills/scrape');
 const LiquiditySkill = require('../skills/liquidity');
 const FeeSkill = require('../skills/fee');
 const ConversionSkill = require('../skills/conversion');
 const VelocitySkill = require('../skills/velocity');
+const ProxySkill = require('../skills/proxy');
 const ScanAgent = require('../agents/scanAgent');
 
 class GodModeOrchestrator {
@@ -20,17 +22,15 @@ class GodModeOrchestrator {
     this.config = JSON.parse(fs.readFileSync(this.configPath, 'utf-8'));
     StorageSkill.init(this.config.db_path || 'data/p2p_market.db');
     
-    // Mapeo de Nombres de WhatsApp según el banco y el tipo de trade
     this.groupsMap = {
       'NORMAL_Banesco': 'Operativa P2P Banesco 👑',
       'NORMAL_Mercantil': 'Operativa P2P Mercantil 🟠',
       'NORMAL_Provincial': 'Operativa P2P Provincial 🔵',
       'NORMAL_Bancamiga': 'Operativa P2P Bancamiga 🟢',
       'BLOCK_Banesco': 'Actividad bloques Banesco 🟨💎',
-      'BLOCK_all-payments': 'Actividad bloques BDV 🟨💎' // El usuario pidió que all-payments se asigne a BDV
+      'BLOCK_all-payments': 'Actividad bloques BDV 🟨💎'
     };
 
-    // Targets to scan
     this.targets = [
       { method: 'Banesco', type: 'NORMAL' },
       { method: 'Mercantil', type: 'NORMAL' },
@@ -40,11 +40,25 @@ class GodModeOrchestrator {
       { method: 'all-payments', type: 'BLOCK' }
     ];
 
-    this.baselineLiquidity = {}; // To store absolute depth per bank
-    this.previousFastScanState = {}; // For the 5s delta
+    this.baselineLiquidity = {};
+    this.previousFastScanState = {};
     this.previousState = {};
 
     this.hftSequence = [
+      {
+        groupKey: 'BLOCK_all-payments',
+        method: 'all-payments',
+        type: 'BLOCK',
+        buyUrl: 'https://c2c.binance.com/blockTrade/buy?fiat=VES&payment=BANK&asset=USDT',
+        sellUrl: 'https://c2c.binance.com/blockTrade/sell?fiat=VES&payment=all-payments&asset=USDT'
+      },
+      {
+        groupKey: 'BLOCK_Banesco',
+        method: 'Banesco',
+        type: 'BLOCK',
+        buyUrl: 'https://p2p.binance.com/en/trade/blockTrade/buy?fiat=VES&payment=Banesco&asset=USDT',
+        sellUrl: 'https://p2p.binance.com/en/trade/blockTrade/sell?fiat=VES&payment=Banesco&asset=USDT'
+      },
       {
         groupKey: 'NORMAL_Banesco',
         method: 'Banesco',
@@ -72,45 +86,21 @@ class GodModeOrchestrator {
         type: 'NORMAL',
         buyUrl: 'https://p2p.binance.com/en/trade/Bancamiga/USDT?fiat=VES',
         sellUrl: 'https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=Bancamiga'
-      },
-      {
-        groupKey: 'BLOCK_Banesco',
-        method: 'Banesco',
-        type: 'BLOCK',
-        buyUrl: 'https://p2p.binance.com/en/trade/blockTrade/buy?fiat=VES&payment=Banesco&asset=USDT',
-        sellUrl: 'https://p2p.binance.com/en/trade/blockTrade/sell?fiat=VES&payment=Banesco&asset=USDT'
-      },
-      {
-        groupKey: 'BLOCK_all-payments',
-        method: 'all-payments',
-        type: 'BLOCK',
-        buyUrl: 'https://c2c.binance.com/blockTrade/buy?fiat=VES&payment=BANK&asset=USDT',
-        sellUrl: 'https://c2c.binance.com/blockTrade/sell?fiat=VES&payment=all-payments&asset=USDT'
       }
-    ];
-
-    this.blockGapLinks = [
-      { method: 'Banesco', url: 'https://p2p.binance.com/en/trade/blockTrade/sell?fiat=VES&payment=Banesco&asset=USDT' },
-      { method: 'all-payments', url: 'https://c2c.binance.com/blockTrade/sell?fiat=VES&payment=all-payments&asset=USDT' }
     ];
   }
 
   async run() {
     LoggerSkill.info("⚡ [GOD MODE] Iniciando Orquestador...");
-    
     const waConnected = await WhatsappSkill.connect();
     if (!waConnected) {
       LoggerSkill.error("❌ CRÍTICO: CDP No conectado. Abortando sistema.");
       process.exit(1);
     }
-    
     await this.phase1HeavyScan();
     await this.phase2SequentialHFT();
   }
 
-  /**
-   * FASE 1: Carga Pesada (Toda la liquidez absoluta, todas las páginas, sin filtros)
-   */
   async phase1HeavyScan() {
     LoggerSkill.info("🔥 [FASE 1] Iniciando Escaneo Pesado Absoluto del Mercado...");
     const limit = pLimit(this.config.concurrency || 4);
@@ -128,7 +118,7 @@ class GodModeOrchestrator {
           side,
           trade_type: t.type,
           merchant_filter: 'ALL',
-          ves_amount: null, // No filters! Absolute depth
+          ves_amount: null,
           max_pages: 999,
           use_headless: true
         }).execute()));
@@ -137,7 +127,6 @@ class GodModeOrchestrator {
 
     const results = await Promise.all(jobs);
 
-    // Save baselines
     this.targets.forEach(t => {
       const buyAds = results.find(r => r.config.payment_method === t.method && r.config.side === 'BUY' && r.config.trade_type === t.type)?.ads || [];
       const sellAds = results.find(r => r.config.payment_method === t.method && r.config.side === 'SELL' && r.config.trade_type === t.type)?.ads || [];
@@ -146,182 +135,241 @@ class GodModeOrchestrator {
       const sellLiq = LiquiditySkill.compute(sellAds).total_usdt;
 
       this.baselineLiquidity[`${t.type}_${t.method}`] = { buyLiq, sellLiq };
-      this.previousFastScanState[`${t.type}_${t.method}_BUY`] = [];
-      this.previousFastScanState[`${t.type}_${t.method}_SELL`] = [];
+      this.previousState[`${t.type}_${t.method}_BUY`] = [];
+      this.previousState[`${t.type}_${t.method}_SELL`] = [];
     });
 
-    LoggerSkill.info("✅ [FASE 1] Carga Pesada Completada.");
+    LoggerSkill.info("✅ [FASE 1] Carga Pesada Completada. No se volverá a ejecutar en este proceso.");
   }
 
-  /**
-   * FASE 2: Escaneo HFT de 5 segundos
-   * Usa una sola instancia de Chrome con múltiples pestañas para recargarlas (page.reload)
-   */
   async phase2SequentialHFT() {
     LoggerSkill.info("⚡ [PHASE 2] Starting Single-Tab Sequential HFT Loop in Headless Mode...");
     
-    // Connect using headless browser as requested by user to avoid CDP lockup during scraping
-    const { browser, page } = await BrowserSkill.launchHeadless();
+    let consecutiveBans = 0;
+    let browser, page;
 
-    // Inject CSS to hide OneTrust Cookie Banner so filters can be clicked in headless mode
-    await page.addInitScript(() => {
-      const style = document.createElement('style');
-      style.innerHTML = '#onetrust-consent-sdk, .ot-sdk-container { display: none !important; pointer-events: none !important; }';
-      document.head.appendChild(style);
-    });
+    const initBrowser = async () => {
+      const currentProxy = ProxySkill.getCurrentProxy();
+      const session = await BrowserSkill.launchHeadless(currentProxy);
+      browser = session.browser;
+      page = session.page;
+
+      await page.addInitScript(() => {
+        const style = document.createElement('style');
+        style.innerHTML = '#onetrust-consent-sdk, .ot-sdk-container { display: none !important; pointer-events: none !important; }';
+        document.head.appendChild(style);
+      });
+    };
+
+    await initBrowser();
 
     while (true) {
       LoggerSkill.info(`\n🔄 --- NEW HFT CYCLE ---`);
 
-      // Sequential scan
       for (const target of this.hftSequence) {
         LoggerSkill.info(`[HFT] Scanning ${target.groupKey}...`);
         const groupName = this.groupsMap[target.groupKey];
-        
-        // --- 1. BUY SIDE ---
-        await NavigateSkill.goto(page, target.buyUrl);
-        await MerchantFilterSkill.setVerified(page, false); // No verificados para tener TODO el panorama
-        
-        let buyLimitVes = null;
-        if (target.type === 'NORMAL') {
-          buyLimitVes = ConversionSkill.snapToGrid50k(ConversionSkill.convertUsdtToVes(this.config.capital_usdt, this.globalBestBuyPrice || 650));
+        const refPrice = this.globalBestBuyPrice || 43.00;
+        const capitalVes = this.config.capital_usdt * refPrice;
+
+        if (target.type === 'BLOCK') {
+          // ==========================================
+          // REGLA 1: BLOQUES = SOLO REPORTE DE LIQUIDEZ. CERO BRECHAS.
+          // ==========================================
           
-          // Rule: divide by split_factor (20 to 30)
-          buyLimitVes = ConversionSkill.calculateStandardLimit(buyLimitVes, this.globalBestBuyPrice || 650, this.config.split_factor || 20);
-          await FilterSkill.setAmount(page, buyLimitVes);
-        }
-        
-        const buyAdsRes = await ScrapeSkill.extractPage(page);
-        let buyAds = buyAdsRes.success ? buyAdsRes.ads : [];
-
-        if (target.type === 'NORMAL' && buyAds.length > 0) {
-          const minPrice = Math.min(...buyAds.map(a => a.price_ves).filter(p => p > 0));
-          if (minPrice > 0 && (!this.globalBestBuyPrice || minPrice < this.globalBestBuyPrice)) {
-            this.globalBestBuyPrice = minPrice;
-          }
-        }
-
-        // --- 2. SELL SIDE ---
-        await NavigateSkill.goto(page, target.sellUrl);
-        await MerchantFilterSkill.setVerified(page, false); // No verificados
-
-        let sellLimitVes = null;
-        if (target.type === 'NORMAL') {
-          sellLimitVes = ConversionSkill.calculateStandardLimit(buyLimitVes || 50000, this.globalBestBuyPrice || 650, this.config.split_factor || 20);
-          await FilterSkill.setAmount(page, sellLimitVes);
-        }
-        const sellAdsRes = await ScrapeSkill.extractPage(page);
-        let sellAds = sellAdsRes.success ? sellAdsRes.ads : [];
-        
-        if (target.type === 'NORMAL') {
-          sellAds = sellAds.filter(ad => ad.pay_time_mins !== 45);
-        }
-
-        // Restaurar a verificados para que el estado normal quede limpio si Binance lo necesita
-        await MerchantFilterSkill.setVerified(page, true);
-
-        // --- 3. VELOCITY CALCULATION ---
-        const velBuy = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_BUY`], buyAds);
-        const velSell = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_SELL`], sellAds);
-
-        this.previousState[`${target.groupKey}_BUY`] = buyAds;
-        this.previousState[`${target.groupKey}_SELL`] = sellAds;
-
-        const hasMovement = velBuy.usdt_drained > 0 || velSell.usdt_drained > 0 || velBuy.usdt_added > 0 || velSell.usdt_added > 0;
-        const baseline = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
-
-        if (hasMovement) {
-          const netChangeSell = velSell.usdt_added - velSell.usdt_drained;
-          const newTotalLiqSell = baseline.sellLiq + netChangeSell;
-          this.baselineLiquidity[target.groupKey].sellLiq = newTotalLiqSell; // Actualizamos tracking en memoria
+          await NavigateSkill.goto(page, target.buyUrl);
+          const filterRes1 = await MerchantFilterSkill.setVerified(page, true);
           
-          const trend = velSell.usdt_drained > velBuy.usdt_drained ? "ALCISTA 📈 (Drenaje Fuerte en Venta)" : "BAJISTA 📉 (Drenaje en Compra)";
-          const liqIndicator = netChangeSell > 0 ? "🟢 (Más liquidez)" : (netChangeSell < 0 ? "🔴 (Menos liquidez)" : "⚪ (Igual)");
-          const formatTop5 = (arr, isDrop) => arr.length ? arr.map((item, i) => `${i+1}. ${item.name}: ${isDrop ? '-' : '+'}${item.amount} USDT`).join('\n') : 'Sin movimiento.';
+          const buyRes = await ScrapeSkill.extractPage(page);
+          const buyAds = buyRes.success ? buyRes.ads : [];
+          if (filterRes1.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
 
-          const velocityMsg = `⚡ *ACTIVIDAD P2P ${target.method.toUpperCase()} (${target.type})* ⚡\n` +
-            `📈 *Tendencia:* ${trend}\n` +
-            `💰 *Entradas Venta:* +${velSell.usdt_added} USDT\n` +
-            `💸 *Salidas Venta:* -${velSell.usdt_drained} USDT\n` +
-            `💦 *Liquidez Total Venta:* ${newTotalLiqSell} USDT ${liqIndicator}\n\n` +
-            `🔴 *Top 5 Salidas (USDT Drenados):*\n${formatTop5(velSell.top5_outflow, true)}\n\n` +
-            `🟢 *Top 5 Entradas (USDT Nuevos):*\n${formatTop5(velSell.top5_inflow, false)}`;
+          await NavigateSkill.goto(page, target.sellUrl);
+          const filterRes2 = await MerchantFilterSkill.setVerified(page, true);
           
-          WhatsappSkill.enqueueMessage(velocityMsg, groupName);
-        }
+          const sellRes = await ScrapeSkill.extractPage(page);
+          const sellAds = sellRes.success ? sellRes.ads : [];
+          if (filterRes2.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
 
-        // --- 4. PROFIT ALERTS (Standard Cycle) ---
-        if (target.type === 'NORMAL' && buyAds.length > 0 && sellAds.length > 0) {
-          // SELLING USDT: Competimos en BUY (Makers venden). Ordenamos de menor a mayor.
-          const sortedBuyAds = buyAds.sort((a, b) => a.price_ves - b.price_ves);
-          const cheapestMakerSelling = FeeSkill.getReferenceAd(sortedBuyAds, this.config.capital_usdt);
-          
-          // BUYING USDT: Competimos en SELL (Makers compran). Ordenamos de mayor a menor.
-          const sortedSellAds = sellAds.sort((a, b) => b.price_ves - a.price_ves);
-          const highestMakerBuying = FeeSkill.getReferenceAd(sortedSellAds, this.config.capital_usdt);
-          
-          // Nosotros como Makers nos ponemos justo arriba de ellos (+/- 0.01)
-          const ourMakerSellPrice = cheapestMakerSelling.price_ves - 0.01;
-          const ourMakerBuyPrice = highestMakerBuying.price_ves + 0.01;
-          
-          // Ciclo Real: Arrancamos vendiendo los USDT, y con esos VES recompramos los USDT
-          const profit = FeeSkill.standardProfit(ourMakerBuyPrice, ourMakerSellPrice, this.config.capital_usdt);
+          // Actualizar Velocity
+          const velBuy = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_BUY`], buyAds);
+          const velSell = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_SELL`], sellAds);
 
-          if (profit.net_profit_pct >= 0.20) {
-            const profitMsg = `🔥 *OPORTUNIDAD MAKER-MAKER* 🔥\n` +
-              `💵 *Profit USDT:* ${profit.net_profit_pct}% (+${profit.net_profit_usdt} USDT)\n` +
-              `🏦 *Método:* ${target.method} (No Verificados)\n` +
-              `📉 *1. Vendemos USDT a:* ${ourMakerSellPrice} VES\n` +
-              `📈 *2. Recompramos USDT a:* ${ourMakerBuyPrice} VES\n` +
-              `💰 *Mínimo Compra Sugerido:* ${sellLimitVes} VES\n` +
-              `🌐 [Ver Mercado Binance](${target.buyUrl})`;
+          this.previousState[`${target.groupKey}_BUY`] = buyAds;
+          this.previousState[`${target.groupKey}_SELL`] = sellAds;
+
+          // Emitir Actividad
+          const hasMovement = velBuy.usdt_drained > 0 || velSell.usdt_drained > 0 || velBuy.usdt_added > 0 || velSell.usdt_added > 0;
+          const baseline = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
+
+          if (hasMovement) {
+            const netChangeSell = velSell.usdt_added - velSell.usdt_drained;
+            const newTotalLiqSell = baseline.sellLiq + netChangeSell;
+            this.baselineLiquidity[target.groupKey].sellLiq = newTotalLiqSell; 
             
-            WhatsappSkill.enqueueMessage(profitMsg, groupName);
-          }
-        }
-      }
+            const trend = velSell.usdt_drained > velBuy.usdt_drained ? "ALCISTA 📈 (Drenaje Fuerte en Venta)" : "BAJISTA 📉 (Drenaje en Compra)";
+            const liqIndicator = netChangeSell > 0 ? "🟢 (Más liquidez)" : (netChangeSell < 0 ? "🔴 (Menos liquidez)" : "⚪ (Igual)");
+            const formatTop5 = (arr, isDrop) => arr.length ? arr.map((item, i) => `${i+1}. ${item.name}: ${isDrop ? '-' : '+'}${item.amount} USDT`).join('\n') : 'Sin movimiento.';
 
-      // --- 5. GAP HUNTING IN BLOCK SELL PAGES ---
-      LoggerSkill.info(`[HFT] Hunting Gaps in Block SELL pages...`);
-      for (const gapLink of this.blockGapLinks) {
-        await NavigateSkill.goto(page, gapLink.url);
-        await MerchantFilterSkill.setVerified(page, true); // Dejamos en Verified por defecto para Taker Block
-        const { ads, success } = await ScrapeSkill.extractPage(page);
-        
-        if (success && ads.length > 0 && this.globalBestBuyPrice) {
-          // Buscamos a quién venderle (Taker Sell) en los bloques
-          const sortedBlockAds = ads.sort((a, b) => b.price_ves - a.price_ves);
-          const highestBidAd = FeeSkill.getReferenceAd(sortedBlockAds, this.config.capital_usdt);
-          
-          // Recompramos como Maker en el mercado Normal usando el globalBestBuyPrice (+0.01)
-          const ourBuyBackPrice = this.globalBestBuyPrice + 0.01; 
-          
-          const profit = FeeSkill.volatileProfit(ourBuyBackPrice, highestBidAd.price_ves, this.config.capital_usdt);
-
-          if (profit.net_profit_pct >= 0.20) {
-            const groupName = this.groupsMap[`BLOCK_${gapLink.method === 'all-payments' ? 'all-payments' : 'Banesco'}`] || this.groupsMap['BLOCK_all-payments'];
-            const directLink = highestBidAd.advertiser_no ? `https://c2c.binance.com/en/advertiserDetail?advertiserNo=${highestBidAd.advertiser_no}` : gapLink.url;
+            const velocityMsg = `⚡ *ACTIVIDAD P2P ${target.method.toUpperCase()} (${target.type})* ⚡\n` +
+              `📈 *Tendencia:* ${trend}\n` +
+              `💰 *Entradas Venta:* +${velSell.usdt_added} USDT\n` +
+              `💸 *Salidas Venta:* -${velSell.usdt_drained} USDT\n` +
+              `💦 *Liquidez Total Venta:* ${newTotalLiqSell} USDT ${liqIndicator}\n\n` +
+              `🔴 *Top 5 Salidas (USDT Drenados):*\n${formatTop5(velSell.top5_outflow, true)}\n\n` +
+              `🟢 *Top 5 Entradas (USDT Nuevos):*\n${formatTop5(velSell.top5_inflow, false)}`;
             
-            const directMsg = `🚨 *CRASH VOLÁTIL DETECTADO (TAKER SELL -> MAKER BUY)* 🚨\n` +
-              `🏦 Bloques: ${gapLink.method}\n` +
-              `📉 *1. Vender directo a (Taker Block):* ${highestBidAd.price_ves} VES (Verificado)\n` +
-              `📈 *2. Recomprar en Normal (Maker Buy):* ${ourBuyBackPrice} VES (No Verificado)\n` +
-              `💰 *Mínimo del Taker:* ${highestBidAd.min_limit_ves} VES\n` +
-              `💵 Profit USDT Esperado: ${profit.net_profit_pct}%\n` +
-              `🔗 [Ejecutar Orden Inmediata](${directLink})`;
-
-            WhatsappSkill.enqueueMessage(directMsg, groupName);
+            WhatsappSkill.enqueueMessage(velocityMsg, groupName);
           }
-        }
-      }
+          
+        } else if (target.type === 'NORMAL') {
+          // ==========================================
+          // REGLA 2: NORMALES = ACTIVIDAD + MAKER-MAKER + TAKER-MAKER (EXCEPCIÓN BANESCO)
+          // ==========================================
+          
+          // --- A. MAKER BUY (Página SELL, No Verificados) ---
+          await NavigateSkill.goto(page, target.sellUrl);
+          const filterRes3 = await MerchantFilterSkill.setVerified(page, false);
+          if (filterRes3.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
+          
+          const chunk15 = ConversionSkill.calculateStandardLimit(capitalVes, refPrice, 15);
+          const chunk25 = ConversionSkill.calculateStandardLimit(capitalVes, refPrice, 25);
+          const minRecompraVes = Math.min(chunk15, chunk25);
+          const maxRecompraVes = Math.max(chunk15, chunk25);
+          
+          await FilterSkill.setAmount(page, minRecompraVes);
+          
+          const makerBuyRes = await ScrapeSkill.extractPage(page);
+          let makerBuyAds = makerBuyRes.success ? makerBuyRes.ads : [];
+          makerBuyAds = makerBuyAds.filter(ad => ad.pay_time_mins !== 45);
 
-      LoggerSkill.info(`[HFT] Cycle complete. Resting 2 seconds...`);
-      await new Promise(r => setTimeout(r, 2000));
+          const sortedMakerBuyAds = makerBuyAds.sort((a, b) => b.price_ves - a.price_ves);
+          const highestMakerBuying = FeeSkill.getReferenceAd(sortedMakerBuyAds, this.config.capital_usdt);
+          const ourMakerBuyPrice = highestMakerBuying ? highestMakerBuying.price_ves + 0.01 : refPrice;
+
+          const velSell = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_SELL`], makerBuyAds);
+          this.previousState[`${target.groupKey}_SELL`] = makerBuyAds;
+
+          // --- B. MAKER SELL (Página BUY, No Verificados) ---
+          await NavigateSkill.goto(page, target.buyUrl);
+          const filterRes4 = await MerchantFilterSkill.setVerified(page, false);
+          if (filterRes4.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
+          
+          const ventaLimitVes = Math.ceil((1000 * refPrice) / 1000) * 1000;
+          await FilterSkill.setAmount(page, ventaLimitVes);
+          
+          const makerSellRes = await ScrapeSkill.extractPage(page);
+          let makerSellAds = makerSellRes.success ? makerSellRes.ads : [];
+
+          if (makerSellAds.length > 0) {
+            const minPrice = Math.min(...makerSellAds.map(a => a.price_ves).filter(p => p > 0));
+            if (minPrice > 0 && (!this.globalBestBuyPrice || minPrice < this.globalBestBuyPrice)) {
+              this.globalBestBuyPrice = minPrice;
+            }
+          }
+
+          const sortedMakerSellAds = makerSellAds.sort((a, b) => a.price_ves - b.price_ves);
+          const cheapestMakerSelling = FeeSkill.getReferenceAd(sortedMakerSellAds, this.config.capital_usdt);
+          const ourMakerSellPrice = cheapestMakerSelling ? cheapestMakerSelling.price_ves - 0.01 : refPrice;
+
+          const velBuy = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_BUY`], makerSellAds);
+          this.previousState[`${target.groupKey}_BUY`] = makerSellAds;
+
+          // --- C. MENSAJE DE ACTIVIDAD NORMAL ---
+          const hasMovement = velBuy.usdt_drained > 0 || velSell.usdt_drained > 0 || velBuy.usdt_added > 0 || velSell.usdt_added > 0;
+          const baseline = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
+
+          if (hasMovement) {
+            const netChangeSell = velSell.usdt_added - velSell.usdt_drained;
+            const newTotalLiqSell = baseline.sellLiq + netChangeSell;
+            this.baselineLiquidity[target.groupKey].sellLiq = newTotalLiqSell; 
+            
+            const trend = velSell.usdt_drained > velBuy.usdt_drained ? "ALCISTA 📈 (Drenaje Fuerte en Venta)" : "BAJISTA 📉 (Drenaje en Compra)";
+            const liqIndicator = netChangeSell > 0 ? "🟢 (Más liquidez)" : (netChangeSell < 0 ? "🔴 (Menos liquidez)" : "⚪ (Igual)");
+            const formatTop5 = (arr, isDrop) => arr.length ? arr.map((item, i) => `${i+1}. ${item.name}: ${isDrop ? '-' : '+'}${item.amount} USDT`).join('\n') : 'Sin movimiento.';
+
+            const velocityMsg = `⚡ *ACTIVIDAD P2P ${target.method.toUpperCase()} (${target.type})* ⚡\n` +
+              `📈 *Tendencia:* ${trend}\n` +
+              `💰 *Entradas Venta:* +${velSell.usdt_added} USDT\n` +
+              `💸 *Salidas Venta:* -${velSell.usdt_drained} USDT\n` +
+              `💦 *Liquidez Total Venta:* ${newTotalLiqSell} USDT ${liqIndicator}\n\n` +
+              `🔴 *Top 5 Salidas (USDT Drenados):*\n${formatTop5(velSell.top5_outflow, true)}\n\n` +
+              `🟢 *Top 5 Entradas (USDT Nuevos):*\n${formatTop5(velSell.top5_inflow, false)}`;
+            
+            WhatsappSkill.enqueueMessage(velocityMsg, groupName);
+          }
+
+          // --- D. MAKER-MAKER BRECHA ---
+          if (cheapestMakerSelling && highestMakerBuying) {
+            const makerMakerProfit = FeeSkill.standardProfit(ourMakerBuyPrice, ourMakerSellPrice, this.config.capital_usdt);
+            if (makerMakerProfit.net_profit_pct >= 0.20 && makerMakerProfit.net_profit_pct < 100) {
+              const profitMsg = `🔥 *OPORTUNIDAD MAKER-MAKER* 🔥\n` +
+                `💵 *Profit USDT:* ${makerMakerProfit.net_profit_pct}% (+${makerMakerProfit.net_profit_usdt} USDT)\n` +
+                `🏦 *Método:* ${target.method} (No Verificados)\n` +
+                `📉 *1. Vender USDT a:* ${ourMakerSellPrice} VES\n` +
+                `💰 *Mínimo Venta Sugerido:* ${ventaLimitVes} VES\n` +
+                `📈 *2. Recomprar USDT a:* ${ourMakerBuyPrice} VES\n` +
+                `💰 *Mínimo Recompra Sugerido:* ${minRecompraVes} VES\n` +
+                `💰 *Máximo Recompra Sugerido:* ${maxRecompraVes} VES\n` +
+                `💦 *Liq. Venta 1era Pág:* ${velSell.usdt_added} USDT\n` +
+                `💦 *Liq. Compra 1era Pág:* ${velBuy.usdt_added} USDT\n` +
+                `🌐 [Ver Mercado Binance](${target.buyUrl})`;
+              WhatsappSkill.enqueueMessage(profitMsg, groupName);
+            }
+          }
+
+          // --- E. TAKER-MAKER BRECHA (LA EXCEPCIÓN BANESCO) ---
+          // Solo para Banesco: cruzamos nuestro 'ourMakerBuyPrice' normal con el mejor postor del bloque
+          if (target.method === 'Banesco') {
+             // El bloque de Banesco ya fue escaneado antes en la secuencia, extraemos el caché:
+             const blockSellAds = this.previousState['BLOCK_Banesco_SELL'] || [];
+             if (blockSellAds.length > 0) {
+               const sortedBlockAds = blockSellAds.sort((a, b) => b.price_ves - a.price_ves);
+               const highestBidAd = FeeSkill.getReferenceAd(sortedBlockAds, this.config.capital_usdt);
+               
+               if (highestBidAd) {
+                 const takerMakerProfit = FeeSkill.volatileProfit(ourMakerBuyPrice, highestBidAd.price_ves, this.config.capital_usdt);
+                 if (takerMakerProfit.net_profit_pct >= 0.25 && takerMakerProfit.net_profit_pct < 100) {
+                   const blockSellUrl = this.hftSequence.find(t => t.groupKey === 'BLOCK_Banesco').sellUrl;
+                   const directLink = highestBidAd.advertiser_no ? `https://c2c.binance.com/en/advertiserDetail?advertiserNo=${highestBidAd.advertiser_no}` : blockSellUrl;
+                   
+                   const directMsg = `🚨 *VENTA DIRECTA (TAKER-MAKER)* 🚨\n` +
+                     `🏦 Método: Banesco (Cruze Bloque -> Normal)\n` +
+                     `📉 *1. Vender directo a (Taker Block):* ${highestBidAd.price_ves} VES (Verificado)\n` +
+                     `💰 *Mínimo del Taker:* ${highestBidAd.min_limit_ves} VES\n` +
+                     `📈 *2. Recomprar en Normal a:* ${ourMakerBuyPrice} VES (No Verificado)\n` +
+                     `💰 *Mínimo Recompra Sugerido:* ${minRecompraVes} VES\n` +
+                     `💰 *Máximo Recompra Sugerido:* ${maxRecompraVes} VES\n` +
+                     `💵 Profit USDT Esperado: ${takerMakerProfit.net_profit_pct}% (+${takerMakerProfit.net_profit_usdt} USDT)\n` +
+                     `🔗 [Venderle a ${highestBidAd.merchant_name}](${directLink})`;
+                   WhatsappSkill.enqueueMessage(directMsg, groupName); // Enviamos al grupo normal de Banesco
+                 }
+               }
+             }
+          }
+        } // fin NORMAL
+
+        // === ROTADOR DE PROXIES (EVASIÓN DE CLOUDFLARE) ===
+        if (consecutiveBans >= 3) {
+          LoggerSkill.warn("🚨 [ANTI-BAN] Detectado bloqueo de Cloudflare/Binance (3 fallos seguidos). Rotando IP...");
+          const newProxy = ProxySkill.getNextProxy();
+          LoggerSkill.info(`[ANTI-BAN] Cambiando a túnel VPN SOCKS5: ${newProxy}`);
+          WhatsappSkill.enqueueMessage(`🔄 *HFT ROTACIÓN VPN*\nBinance bloqueó la IP. Saltando al nodo: ${newProxy}`, this.groupsMap['NORMAL_Banesco']);
+          
+          await BrowserSkill.close(browser, page);
+          await initBrowser();
+          
+          consecutiveBans = 0;
+          break; // Rompemos el ciclo para empezar limpio
+        }
+      } // Fin hftSequence
+
+      LoggerSkill.info(`[HFT] Cycle complete. Resting 7 seconds (Anti-Ban Threshold)...`);
+      await new Promise(r => setTimeout(r, 7000));
     }
   }
 }
 
-// Para ejecutar individualmente
 if (require.main === module) {
   const orch = new GodModeOrchestrator();
   orch.run().catch(console.error);

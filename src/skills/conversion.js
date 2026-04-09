@@ -15,11 +15,11 @@ const ConversionSkill = {
 
   /**
    * Calculates the Standard Cycle SELL limit (Cap / splitFactor)
-   * The slice is rounded down to thousands (e.g. 13560 -> 13000).
+   * The slice is rounded UP to thousands (e.g. 12626 -> 13000).
    * Enforces the hard rule: never below the equivalent of 20 USDT in VES.
    */
   calculateStandardLimit: (snappedVes, buyPriceVes, splitFactor = 20) => {
-    let limit = Math.floor((snappedVes / splitFactor) / 1000) * 1000; // Round to thousands
+    let limit = Math.ceil((snappedVes / splitFactor) / 1000) * 1000; // Round UP to thousands
     const minRequiredVes = Math.ceil(20 * buyPriceVes);
     
     if (limit < minRequiredVes) {
@@ -40,7 +40,7 @@ const ConversionSkill = {
    * Calculates the Volatile Strategy SELL limit (Cap / 8)
    */
   calculateVolatileLimit: (snappedVes, buyPriceVes) => {
-    let limit = Math.floor((snappedVes / 8) / 1000) * 1000;
+    let limit = Math.ceil((snappedVes / 8) / 1000) * 1000; // Round UP to thousands
     const minRequiredVes = Math.ceil(20 * buyPriceVes);
 
     if (limit < minRequiredVes) {

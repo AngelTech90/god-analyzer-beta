@@ -11,7 +11,7 @@ const NavigateSkill = {
 
       // Wait for table rows to be attached, but don't fail if they don't appear (empty table)
       try {
-        await page.waitForSelector('tbody tr', { state: 'attached', timeout: 60000 });
+        await page.waitForSelector('tbody tr', { state: 'attached', timeout: 15000 });
       } catch (timeoutErr) {
         LoggerSkill.warn(`[NavigateSkill] Table rows not found within timeout (maybe empty table). URL: ${url}`);
       }

@@ -9,8 +9,8 @@ const FilterSkill = {
 
       const selector = '#C2Csearchamount_searchbox_amount';
       
-      // Look for the input field without arbitrary timeout
-      const input = await page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
+      // Look for the input field with a max 10s timeout to fail fast on bans
+      const input = await page.waitForSelector(selector, { state: 'visible', timeout: 10000 }).catch(() => null);
       if (!input) {
         LoggerSkill.warn(`[FilterSkill] Input field ${selector} not found, continuing without amount filter.`);
         return { success: false, reason: 'not_found' };

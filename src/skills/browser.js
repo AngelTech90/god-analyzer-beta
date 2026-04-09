@@ -33,9 +33,9 @@ const BrowserSkill = {
   /**
    * Launches a fresh headless Chromium instance for heavy, read-only parallel scraping.
    */
-  launchHeadless: async () => {
+  launchHeadless: async (proxyUrl = null) => {
     try {
-      const browser = await chromium.launch({
+      const launchOptions = {
         headless: true,
         args: [
           '--no-sandbox',
@@ -46,7 +46,14 @@ const BrowserSkill = {
           '--no-zygote',
           '--disable-gpu'
         ]
-      });
+      };
+
+      if (proxyUrl) {
+        LoggerSkill.info(`[BrowserSkill] Inyectando servidor SOCKS5 Proxy: ${proxyUrl}`);
+        launchOptions.proxy = { server: proxyUrl };
+      }
+
+      const browser = await chromium.launch(launchOptions);
 
       const context = await browser.newContext({
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
