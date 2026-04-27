@@ -1,0 +1,26 @@
+{
+  "date": "2026-04-14",
+  "member": "Angel Molina",
+  "orders": [
+    { "order_uid": "sell1", "order_number": "22874896054463090688", "counterpart": "CryptoKing", "order_type": "Vender", "usdt_amount": 100, "unit_price": 630, "fiat_amount": 63000, "bank": "Mercantil", "bank_reference": null, "is_direct": true, "timestamp": "2026-04-14T09:00:00" },
+    { "order_uid": "buy1", "order_number": "22874896572176211968", "counterpart": "Pixelmagic EP", "order_type": "Comprar", "usdt_amount": 50, "unit_price": 600, "fiat_amount": 30000, "bank": "Pago Movil", "bank_reference": "060972654958", "is_direct": false, "timestamp": "2026-04-14T09:30:00" },
+    { "order_uid": "buy2", "order_number": "22874896167816302592", "counterpart": "User-22d08", "order_type": "Comprar", "usdt_amount": 30, "unit_price": 610, "fiat_amount": 18300, "bank": "Banesco", "bank_reference": "060972648490", "is_direct": false, "timestamp": "2026-04-14T10:15:00" }
+  ],
+  "cycles": [
+    {
+      "cycle_id": 1, "buy_orders": ["buy1", "buy2"], "sell_order": "sell1",
+      "is_partial": true, "match_ratio": 0.8,
+      "matched_usdt": 80, "sell_usdt": 100, "unmatched_usdt": 20,
+      "sell_price": 630, "sell_is_direct": true, "sell_commission_pct": 0,
+      "effective_sell_price": 630, "avg_buy_price": 603.75, "avg_effective_buy_price": 605.5,
+      "gross_profit_per_usdt": 26.25, "net_profit_per_usdt": 24.5, "net_profit_ves": 1960, "net_profit_pct": 4.05,
+      "is_profitable": true, "cycle_time_min": 75, "completed_at": "2026-04-14T10:15:00",
+      "per_order_profit": [
+        { "order_uid": "buy1", "usdt_amount": 50, "buy_price": 600, "effective_buy_price": 601.8, "profit_per_usdt": 28.2, "profit_ves": 1410 },
+        { "order_uid": "buy2", "usdt_amount": 30, "buy_price": 610, "effective_buy_price": 611.5, "profit_per_usdt": 18.5, "profit_ves": 550 }
+      ],
+      "note": "El ciclo no cubrió el 100% de la venta"
+    }
+  ],
+  "stats": { "total_operating_time_min": 75, "num_orders": 3, "num_cycles": 1, "num_partial_cycles": 1, "avg_cycle_time_min": 75, "total_volume_usdt": 180, "cycle_volumes_usdt": [180], "avg_cycle_volume_usdt": 180 }
+}

@@ -1,0 +1,1 @@
+sed -i 's/nohup $CHROME_BIN --remote-debugging-port=$PORT --user-data-dir="$PROFILE_DIR" https:\/\/web.whatsapp.com > \/dev\/null 2>&1 &/nohup $CHROME_BIN --new-window --no-first-run --no-default-browser-check --remote-debugging-port=$PORT --user-data-dir="$PROFILE_DIR" https:\/\/web.whatsapp.com > \/dev\/null 2>\&1 \&/' run_accounting.sh

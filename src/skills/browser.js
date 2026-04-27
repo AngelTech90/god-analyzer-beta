@@ -1,6 +1,35 @@
 const { chromium } = require('playwright');
 const LoggerSkill = require('./logger');
 
+const USER_AGENTS = [
+  // Windows Chrome
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  // Mac Chrome
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+  // Windows Firefox
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:122.0) Gecko/20100101 Firefox/122.0',
+  // Mac Firefox
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:123.0) Gecko/20100101 Firefox/123.0',
+  // Windows Edge
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 Edg/122.0.0.0',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36 Edg/121.0.0.0',
+  // Mac Safari
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.3 Safari/605.1.15',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15'
+];
+
+const RESOLUTIONS = [
+  { width: 1920, height: 1080 }, // Desktop Standard
+  { width: 1366, height: 768 },  // Laptops genéricas
+  { width: 1440, height: 900 },  // MacBook Air 13"
+  { width: 1536, height: 864 },  // Laptops Windows Modernas
+  { width: 2560, height: 1440 }  // iMacs / Monitores 2K
+];
+
 const BrowserSkill = {
   /**
    * Connects to the user's existing Chrome profile via CDP instead of launching a new headless one.
@@ -55,9 +84,14 @@ const BrowserSkill = {
 
       const browser = await chromium.launch(launchOptions);
 
+      const randomUA = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
+      const randomRes = RESOLUTIONS[Math.floor(Math.random() * RESOLUTIONS.length)];
+
+      LoggerSkill.info(`[BrowserSkill] Evadiendo huella digital -> UA: ${randomUA.split(' ')[0]}... Res: ${randomRes.width}x${randomRes.height}`);
+
       const context = await browser.newContext({
-        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
-        viewport: { width: 1920, height: 1080 },
+        userAgent: randomUA,
+        viewport: randomRes,
         deviceScaleFactor: 1,
         hasTouch: false,
         locale: 'en-US',

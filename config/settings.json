@@ -13,5 +13,7 @@
   "include_unverified_scan": true,
   "db_path": "data/p2p_market.db",
   "log_path": "logs/cycle.log",
-  "whatsapp_chat_name": "Tú"
+  "whatsapp_chat_name": "Tú",
+  "accounting_chat_name": "Registros de ordenes y ciclos",
+  "accounting_own_name": "Angel Molina"
 }
