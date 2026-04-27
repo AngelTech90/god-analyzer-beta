@@ -27,8 +27,9 @@ class GodModeOrchestrator {
       'NORMAL_Mercantil': 'Operativa P2P Mercantil 🟠',
       'NORMAL_Provincial': 'Operativa P2P Provincial 🔵',
       'NORMAL_Bancamiga': 'Operativa P2P Bancamiga 🟢',
+      'NORMAL_BNC': 'Operativa BNC',
       'BLOCK_Banesco': 'Actividad bloques Banesco 🟨💎',
-      'BLOCK_all-payments': 'Actividad bloques BDV 🟨💎'
+      'BLOCK_BDV': 'Actividad bloques BDV 🟨💎'
     };
 
     this.targets = [
@@ -36,8 +37,9 @@ class GodModeOrchestrator {
       { method: 'Mercantil', type: 'NORMAL' },
       { method: 'Provincial', type: 'NORMAL' },
       { method: 'Bancamiga', type: 'NORMAL' },
+      { method: 'BNCBancoNacional', type: 'NORMAL' },
       { method: 'Banesco', type: 'BLOCK' },
-      { method: 'all-payments', type: 'BLOCK' }
+      { method: 'BancoDeVenezuela', type: 'BLOCK' }
     ];
 
     this.baselineLiquidity = {};
@@ -45,19 +47,28 @@ class GodModeOrchestrator {
     this.previousState = {};
 
     this.hftSequence = [
+      // ── BLOQUES PRIMERO (Liquidez Absoluta, cero brechas) ──
       {
-        groupKey: 'BLOCK_all-payments',
-        method: 'all-payments',
+        groupKey: 'BLOCK_BDV',
+        method: 'BancoDeVenezuela',
         type: 'BLOCK',
-        buyUrl: 'https://c2c.binance.com/blockTrade/buy?fiat=VES&payment=BANK&asset=USDT',
-        sellUrl: 'https://c2c.binance.com/blockTrade/sell?fiat=VES&payment=all-payments&asset=USDT'
+        buyUrl: 'https://p2p.binance.com/blockTrade/buy?fiat=VES&payment=BancoDeVenezuela&asset=USDT',
+        sellUrl: 'https://p2p.binance.com/blockTrade/sell?fiat=VES&payment=BancoDeVenezuela&asset=USDT'
       },
       {
         groupKey: 'BLOCK_Banesco',
         method: 'Banesco',
         type: 'BLOCK',
-        buyUrl: 'https://p2p.binance.com/en/trade/blockTrade/buy?fiat=VES&payment=Banesco&asset=USDT',
-        sellUrl: 'https://p2p.binance.com/en/trade/blockTrade/sell?fiat=VES&payment=Banesco&asset=USDT'
+        buyUrl: 'https://p2p.binance.com/blockTrade/buy?fiat=VES&payment=all-payments&asset=USDT',
+        sellUrl: 'https://p2p.binance.com/blockTrade/sell?fiat=VES&payment=all-payments&asset=USDT'
+      },
+      // ── NORMAL (Liquidez + Maker-Maker + Taker-Maker) ──
+      {
+        groupKey: 'NORMAL_BNC',
+        method: 'BNCBancoNacional',
+        type: 'NORMAL',
+        buyUrl: 'https://p2p.binance.com/trade/BNCBancoNacional/USDT?fiat=VES',
+        sellUrl: 'https://p2p.binance.com/trade/sell/USDT?fiat=VES&payment=all-payments'
       },
       {
         groupKey: 'NORMAL_Banesco',

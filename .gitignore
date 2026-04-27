@@ -1,8 +1,57 @@
+# ── Dependencies ──────────────────────────────────────────
 node_modules/
+package-lock.json
+
+# ── Python artifacts ──────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.ruff_cache/
+
+# ── Data (runtime, personal, generated) ──────────────────
+data/
+processed_hashes.json
+dummy_data.json
+
+# ── Logs ──────────────────────────────────────────────────
 logs/
 *.log
+
+# ── Environment / Secrets ─────────────────────────────────
 .env
-.env.local
-.DS_Store
+.env.*
+ovpn/
+
+# ── Media / Binary artifacts ─────────────────────────────
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.mp4
+*.mp3
+*.webm
+*.mov
+*.avi
+*.mkv
+*.pdf
+*.csv
+*.xlsx
+*.xls
+*.zip
+*.db
+*.db-shm
+*.db-wal
+
+# ── Temp / Debug ──────────────────────────────────────────
+tmp/
 page_dump.html
-test_output.log
+test_output.*
+restart
+
+# ── OS ────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Third-party skill templates ──────────────────────────
+skills/
