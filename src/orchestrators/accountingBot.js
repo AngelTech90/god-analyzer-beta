@@ -8,6 +8,7 @@ const { exportExpedienteToExcel } = require('../skills/excelExporter');
 const { classifyAttachment } = require('../skills/attachmentClassifier');
 const { parseFile } = require('../skills/structuredFileParser/index');
 const { extractVideoFrames } = require('../skills/videoFrameExtractor/index');
+const ExpedienteSender = require('../skills/expedienteSender');
 
 // ── Paths ────────────────────────────────────────────────────────────
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -2138,6 +2139,7 @@ class AccountingBot {
         LoggerSkill.info(`[Accounting] 🚀 PROCESANDO TURNO DE: ${cmd.sender}`);
         await this.scanGalleryImages(cmd.sender);
         await this.handleExportCommand(cmd.sender);
+        await ExpedienteSender.send(this, cmd.sender);
     }
     this.isProcessingQueue = false;
   }
