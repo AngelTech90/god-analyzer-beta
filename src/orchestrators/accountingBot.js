@@ -1070,7 +1070,7 @@ function processOcrResults(pendingImages) {
   // ── PHASE 3: OCR execution + order parsing (Concurrent N=2) ──
   const util = require('util');
   const execAsync = util.promisify(require('child_process').exec);
-  const CONCURRENCY = 2; // Ajustado perfectamente a tus 2 núcleos físicos
+  const CONCURRENCY = 4;
   
   // Dividimos en chunks asíncronos para proteger el CPU
   for (let i = 0; i < pendingImages.length; i += CONCURRENCY) {
