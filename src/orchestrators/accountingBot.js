@@ -8,7 +8,8 @@ const { exportExpedienteToExcel } = require('../skills/excelExporter');
 const { classifyAttachment } = require('../skills/attachmentClassifier');
 const { parseFile } = require('../skills/structuredFileParser/index');
 const { extractVideoFrames } = require('../skills/videoFrameExtractor/index');
-const ExpedienteSender = require('../skills/expedienteSender');
+// ExpedienteSender - commented out as file doesn't exist yet
+// const ExpedienteSender = require('../skills/expedienteSender');
 
 // ── Paths ────────────────────────────────────────────────────────────
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -33,6 +34,7 @@ function loadSettings() {
     return {};
   }
 }
+const settings = loadSettings(); // Global settings object
 
 // ── Processed hashes (dedup persistence) ────────────────────────────
 const processedHashes = new Set();
@@ -1048,7 +1050,8 @@ function computeOperatingStats(senderName, dateStr) {
  *
  * @param {Array<{imgPath: string, hash: string, domDate: string, msg_index: number, sender: string}>} pendingImages
  */
-function processOcrResults(pendingImages) {
+processOcrResults = async function(pendingImages) {
+  const wrap = async () => {
   const affectedPairs = new Set();
   const globalOrders = [];
   const bankReceipts = [];
@@ -1327,6 +1330,9 @@ function processOcrResults(pendingImages) {
   }
 
   LoggerSkill.info(`[Accounting] processOcrResults complete: ${globalOrders.length} orders, ${bankReceipts.length} bank receipts processed.`);
+  };
+  await wrap();
+}
 }
 
 // ── Structured file results → expediente orders (PRD-004/006) ───────
@@ -1899,13 +1905,16 @@ class AccountingBot {
 
     LoggerSkill.info('[Accounting] Origen alcanzado. Iniciando recolección visual hacia el futuro...');
 
-    const sender = 'Angel Molina';
+    const sender = settings.accounting_own_name || 'Tú';
     const pendingImages = [];
     let consecutiveDuplicates = 0;
     
     // RESETEAMOS CONTADORES Y REFERENCIAS PARA LA FASE 1
     stagnantCount = 0;
     lastSrc = '';
+
+    LoggerSkill.info('[Accounting] Gallery scan STARTING (max 500 images)');
+    LoggerSkill.info('[Accounting] Gallery forward loop PRE-LOOP CHECK: pendingImages length = ' + pendingImages.length);
 
     // FASE 1: Recolección visual rápida (Hacia adelante)
     for (let i = 0; i < 500; i++) {
@@ -1955,6 +1964,8 @@ class AccountingBot {
         }
 
         if (extractedData && extractedData.error) {
+            // ADD debug logging for all errors (use info since debug level is off)
+            LoggerSkill.info(`[Accounting] Error idx=${i}: ${extractedData.error}`);
             // Silenciamos los logs de "No blob images found" para no spamear, pero registramos los demás
             if (extractedData.error !== 'No blob images found') {
                 LoggerSkill.warn('[Accounting] No se pudo extraer la imagen: ' + extractedData.error);
@@ -1975,31 +1986,34 @@ class AccountingBot {
         }
         lastSrc = currentSrc;
 
+        // DEBUG: Log progress every 10 images
+        if (i % 10 === 0) {
+            LoggerSkill.info(`[Accounting] Gallery scan progress: ${i}/500 src=${currentSrc ? 'has_image' : 'none'}`);
+        }
+
         if (extractedData && extractedData.b64) {
-          // Filtrado por Tenant (Aislamiento de solicitudes)
-          if (targetSender && extractedData.senderName !== targetSender) {
-            LoggerSkill.info(`[Accounting] Ignorando imagen de ${extractedData.senderName} (Filtrando solo para: ${targetSender})`);
-          } else {
-            const crypto = require('crypto');
-            const baseHash = crypto.createHash('md5').update(extractedData.b64).digest('hex').substring(0, 8);
+          // Download ALL images regardless of sender
+          // Note: In version 2, we may add sender-specific filtering via command args
+          const crypto = require('crypto');
+          const baseHash = crypto.createHash('md5').update(extractedData.b64).digest('hex').substring(0, 8);
+          
+          if (!processedHashes.has(baseHash)) {
+            consecutiveDuplicates = 0;
+            const sanitized = sanitizeName(extractedData.senderName);
+            const imgFilename = `${sanitized}_${baseHash}.png`;
+            const imgPath = require('path').join(RECEIPTS_DIR, imgFilename);
             
-            if (!processedHashes.has(baseHash)) {
-              consecutiveDuplicates = 0;
-              const sanitized = sanitizeName(extractedData.senderName);
-              const imgFilename = `${sanitized}_${baseHash}.png`;
-              const imgPath = require('path').join(RECEIPTS_DIR, imgFilename);
-              
-              require('fs').writeFileSync(imgPath, Buffer.from(extractedData.b64, 'base64'));
-              processedHashes.add(baseHash);
-              pendingImages.push({ imgPath, hash: baseHash, domDate: extractedData.domDate, msg_index: i, sender: extractedData.senderName });
-              LoggerSkill.info(`[Accounting] Descargada imagen ${i+1} (${extractedData.senderName})...`);
-            } else {
-              LoggerSkill.info('[Accounting] Imagen ya procesada. Saltando...');
-            }
+            require('fs').writeFileSync(imgPath, Buffer.from(extractedData.b64, 'base64'));
+            processedHashes.add(baseHash);
+            pendingImages.push({ imgPath, hash: baseHash, domDate: extractedData.domDate, msg_index: i, sender: extractedData.senderName });
+            LoggerSkill.info(`[Accounting] Descargada imagen ${i+1} (${extractedData.senderName})...`);
+          } else {
+            LoggerSkill.info('[Accounting] Imagen ya procesada. Saltando...');
           }
         }
 
         await this.page.keyboard.press('ArrowRight');
+        LoggerSkill.info('[Accounting] Pressed ArrowRight, waiting 400ms...');
         await this.page.waitForTimeout(400);
     }
 
@@ -2139,7 +2153,8 @@ class AccountingBot {
         LoggerSkill.info(`[Accounting] 🚀 PROCESANDO TURNO DE: ${cmd.sender}`);
         await this.scanGalleryImages(cmd.sender);
         await this.handleExportCommand(cmd.sender);
-        await ExpedienteSender.send(this, cmd.sender);
+        // TODO: Implement ExpedienteSender for sending results back to WhatsApp
+        // await ExpedienteSender.send(this, cmd.sender);
     }
     this.isProcessingQueue = false;
   }

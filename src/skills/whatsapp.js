@@ -7,8 +7,13 @@ const WhatsappSkill = {
   waPage: null,
   messageQueue: [],
   isProcessingQueue: false,
+  MAX_QUEUE_SIZE: 50,
 
   enqueueMessage: (message, chatName = null) => {
+    if (WhatsappSkill.messageQueue.length >= WhatsappSkill.MAX_QUEUE_SIZE) {
+      LoggerSkill.warn('[WhatsappSkill] Queue full, dropping oldest message');
+      WhatsappSkill.messageQueue.shift();
+    }
     WhatsappSkill.messageQueue.push({ message, chatName });
     if (!WhatsappSkill.isProcessingQueue) {
       WhatsappSkill.processQueue();
@@ -40,40 +45,71 @@ const WhatsappSkill = {
    * Finds the WhatsApp Web tab and strips the DOM of unnecessary visual clutter to save RAM.
    */
   connect: async () => {
-    try {
-      if (WhatsappSkill.waPage) return true;
+    if (WhatsappSkill.waPage) return true;
+    
+    const MAX_RETRIES = 3;
+    let lastError = null;
+    
+    for (let retry = 0; retry < MAX_RETRIES; retry++) {
+      try {
+        LoggerSkill.info("[WhatsappSkill] Connecting to local Chrome via CDP on port 9222...");
+        if (retry > 0) {
+          LoggerSkill.info(`[WhatsappSkill] Retry ${retry}/${MAX_RETRIES}...`);
+          await new Promise(r => setTimeout(r, 3000));
+        }
+        
+        WhatsappSkill.browser = await chromium.connectOverCDP('http://localhost:9222', { timeout: 25000 });
+        
+        const contexts = WhatsappSkill.browser.contexts();
+        
+        for (const context of contexts) {
+          for (const page of context.pages()) {
+            const url = page.url();
+            if (url.includes('web.whatsapp.com')) {
+              WhatsappSkill.waPage = page;
+              break;
+            }
+          }
+          if (WhatsappSkill.waPage) break;
+        }
 
-      LoggerSkill.info("[WhatsappSkill] Connecting to local Chrome via CDP on port 9222...");
-      WhatsappSkill.browser = await chromium.connectOverCDP('http://localhost:9222', { timeout: 15000 });
-      
-      const contexts = WhatsappSkill.browser.contexts();
-      
-      for (const context of contexts) {
-        for (const page of context.pages()) {
-          const title = await page.title();
-          if (title.includes('WhatsApp')) {
-            WhatsappSkill.waPage = page;
-            break;
+        if (!WhatsappSkill.waPage) {
+          LoggerSkill.warn("[WhatsappSkill] WhatsApp page not found, trying page title...");
+          for (const context of contexts) {
+            for (const page of context.pages()) {
+              const title = await page.title();
+              console.log('Found page:', title);
+              if (title.includes('WhatsApp')) {
+                WhatsappSkill.waPage = page;
+                break;
+              }
+            }
+            if (WhatsappSkill.waPage) break;
           }
         }
-        if (WhatsappSkill.waPage) break;
-      }
 
-      if (!WhatsappSkill.waPage) {
-        LoggerSkill.error("[WhatsappSkill] WhatsApp Web tab not found in the connected Chrome instance.");
-        return false;
-      }
+        if (!WhatsappSkill.waPage) {
+          lastError = "WhatsApp Web tab not found";
+          await WhatsappSkill.browser.close().catch(() => {});
+          WhatsappSkill.browser = null;
+          continue;
+        }
 
-      LoggerSkill.info("[WhatsappSkill] Connected to WhatsApp Web successfully.");
-      
-      // Clean up the DOM using the standalone skill
-      await DOMCleanerSkill.cleanWhatsAppDOM(WhatsappSkill.waPage);
-      
-      return true;
-    } catch (error) {
-      LoggerSkill.error(`[WhatsappSkill] Failed to connect: ${error.message}`);
-      return false;
+        LoggerSkill.info("[WhatsappSkill] Connected to WhatsApp Web successfully.");
+        await DOMCleanerSkill.cleanWhatsAppDOM(WhatsappSkill.waPage);
+        return true;
+      } catch (error) {
+        lastError = error.message;
+        LoggerSkill.warn(`[WhatsappSkill] Connection attempt failed: ${error.message}`);
+        if (WhatsappSkill.browser) {
+          try { await WhatsappSkill.browser.close(); } catch (e) {}
+          WhatsappSkill.browser = null;
+        }
+      }
     }
+    
+    LoggerSkill.error(`[WhatsappSkill] Failed to connect after ${MAX_RETRIES} attempts: ${lastError}`);
+    return false;
   },
 
   /**

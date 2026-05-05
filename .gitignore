@@ -55,3 +55,6 @@ Thumbs.db
 
 # ── Third-party skill templates ──────────────────────────
 skills/
+
+# Engram AI agent memory
+.engram/

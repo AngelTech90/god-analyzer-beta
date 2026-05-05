@@ -54,8 +54,12 @@ echo "🚀 Levantando Accounting Bot en segundo plano..."
 # Limpiamos procesos viejos
 npx pm2 delete accounting-bot > /dev/null 2>&1
 
-# Arrancamos el bot
-npx pm2 start src/orchestrators/accountingBot.js --name "accounting-bot"
+# Arrancamos el bot con memory protection
+npx pm2 start src/orchestrators/accountingBot.js --name "accounting-bot" \
+  --max-memory-restart 500M \
+  --restart-delay 3000 \
+  --max-restarts 10 \
+  --exp-backoff-restart-delay 100
 
 echo "=========================================="
 echo "✅ BOT DE CONTABILIDAD EN LÍNEA."

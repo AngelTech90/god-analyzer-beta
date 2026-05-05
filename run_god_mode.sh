@@ -40,12 +40,23 @@ fi
 
 # 2. Verificar que WhatsApp Web cargó correctamente y el DOM está listo
 echo "⏳ Validando autenticación y carga del DOM de WhatsApp..."
-node tmp/verify_whatsapp_ready.js
-if [ $? -ne 0 ]; then
-  echo "❌ ERROR: WhatsApp Web no cargó. El orquestador no puede arrancar a ciegas."
-  echo "⚠️ Abre Chrome, ve a localhost:9222, escanea tu código QR y vuelve a ejecutar este script."
-  exit 1
-fi
+MAX_RETRIES=5
+RETRY_COUNT=0
+while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
+  node tmp/verify_whatsapp_ready.js
+  if [ $? -eq 0 ]; then
+    echo "✅ WhatsApp verificado."
+    break
+  fi
+  RETRY_COUNT=$((RETRY_COUNT+1))
+  if [ $RETRY_COUNT -lt $MAX_RETRIES ]; then
+    echo "⚠️ Intento $RETRY_COUNT/$MAX_RETRIES falló. Reintentando en 5s..."
+    sleep 5
+  else
+    echo "❌ ERROR: WhatsApp Web no verificado después de $MAX_RETRIES intentos."
+    exit 1
+  fi
+done
 
 # 3. Configurar PM2 para correr el GodModeOrchestrator
 echo "🚀 Levantando la Ametralladora HFT en segundo plano..."
@@ -53,8 +64,16 @@ echo "🚀 Levantando la Ametralladora HFT en segundo plano..."
 # Limpiamos procesos viejos
 npx pm2 delete all > /dev/null 2>&1
 
-# Arrancamos el script específico de God Mode
-npx pm2 start src/orchestrators/godMode.js --name "god-visualizer"
+# Arrancamos el script específico de God Mode con memory protection
+# - max memory 800MB threshold auto-restart  
+# - restart delay 3s
+# - max 15 restarts before stop (more tolerance)
+npx pm2 start src/orchestrators/godMode.js --name "god-visualizer" \
+  --max-memory-restart 800M \
+  --restart-delay 3000 \
+  --max-restarts 15 \
+  --exp-backoff-restart-delay 100 \
+  --node-args="--max-old-space-size=1024"
 
 echo "=========================================="
 echo "✅ SISTEMA EN PRODUCCIÓN 24/7."

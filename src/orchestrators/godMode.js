@@ -103,11 +103,24 @@ class GodModeOrchestrator {
 
   async run() {
     LoggerSkill.info("⚡ [GOD MODE] Iniciando Orquestador...");
-    const waConnected = await WhatsappSkill.connect();
+    
+    let waConnected = await WhatsappSkill.connect();
+    let retryCount = 0;
+    const MAX_RETRIES = 5;
+    
+    while (!waConnected && retryCount < MAX_RETRIES) {
+      retryCount++;
+      LoggerSkill.warn(`[GOD MODE] WhatsApp connection attempt ${retryCount}/${MAX_RETRIES} failed. Retrying in 5s...`);
+      await new Promise(r => setTimeout(r, 5000));
+      waConnected = await WhatsappSkill.connect();
+    }
+    
     if (!waConnected) {
-      LoggerSkill.error("❌ CRÍTICO: CDP No conectado. Abortando sistema.");
+      LoggerSkill.error("❌ CRÍTICO: CDP No conectado después de múltiples intentos. Abortando.");
       process.exit(1);
     }
+    
+    LoggerSkill.info("✅ WhatsApp conectado. Iniciando escaneo...");
     await this.phase1HeavyScan();
     await this.phase2SequentialHFT();
   }
@@ -174,8 +187,21 @@ class GodModeOrchestrator {
 
     await initBrowser();
 
+    let cycleCount = 0;
+    const MAX_CYCLES_BEFORE_CLEANUP = 100;
+
     while (true) {
-      LoggerSkill.info(`\n🔄 --- NEW HFT CYCLE ---`);
+      cycleCount++;
+      
+      // Periodic cleanup to prevent memory leak
+      if (cycleCount % MAX_CYCLES_BEFORE_CLEANUP === 0) {
+        LoggerSkill.info(`[HFT] Cycle ${cycleCount}: Cleaning up previousState...`);
+        this.previousState = {};
+        this.baselineLiquidity = {};
+        LoggerSkill.info('[HFT] Memory cleanup complete.');
+      }
+      
+      LoggerSkill.info(`\n🔄 --- NEW HFT CYCLE #${cycleCount} ---`);
 
       for (const target of this.hftSequence) {
         LoggerSkill.info(`[HFT] Scanning ${target.groupKey}...`);
@@ -211,12 +237,15 @@ class GodModeOrchestrator {
 
           // Emitir Actividad
           const hasMovement = velBuy.usdt_drained > 0 || velSell.usdt_drained > 0 || velBuy.usdt_added > 0 || velSell.usdt_added > 0;
-          const baseline = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
+          
+          // Initialize baseline with defensive check - ensure BOTH keys exist
+          this.baselineLiquidity[target.groupKey] = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
+          const baseline = this.baselineLiquidity[target.groupKey];
 
-          if (hasMovement) {
+if (hasMovement) {
             const netChangeSell = velSell.usdt_added - velSell.usdt_drained;
-            const newTotalLiqSell = baseline.sellLiq + netChangeSell;
-            this.baselineLiquidity[target.groupKey].sellLiq = newTotalLiqSell; 
+            const newTotalLiqSell = (baseline?.sellLiq ?? 0) + netChangeSell;
+            (this.baselineLiquidity[target.groupKey] || {}).sellLiq = newTotalLiqSell;
             
             const trend = velSell.usdt_drained > velBuy.usdt_drained ? "ALCISTA 📈 (Drenaje Fuerte en Venta)" : "BAJISTA 📉 (Drenaje en Compra)";
             const liqIndicator = netChangeSell > 0 ? "🟢 (Más liquidez)" : (netChangeSell < 0 ? "🔴 (Menos liquidez)" : "⚪ (Igual)");
@@ -232,7 +261,6 @@ class GodModeOrchestrator {
             
             WhatsappSkill.enqueueMessage(velocityMsg, groupName);
           }
-          
         } else if (target.type === 'NORMAL') {
           // ==========================================
           // REGLA 2: NORMALES = ACTIVIDAD + MAKER-MAKER + TAKER-MAKER (EXCEPCIÓN BANESCO)
@@ -288,12 +316,17 @@ class GodModeOrchestrator {
 
           // --- C. MENSAJE DE ACTIVIDAD NORMAL ---
           const hasMovement = velBuy.usdt_drained > 0 || velSell.usdt_drained > 0 || velBuy.usdt_added > 0 || velSell.usdt_added > 0;
-          const baseline = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
+          
+          // Initialize baseline with defensive check - ensure BOTH keys exist
+          this.baselineLiquidity[target.groupKey] = this.baselineLiquidity[target.groupKey] || { buyLiq: 0, sellLiq: 0 };
+          const baseline = this.baselineLiquidity[target.groupKey];
 
-          if (hasMovement) {
+if (hasMovement) {
             const netChangeSell = velSell.usdt_added - velSell.usdt_drained;
-            const newTotalLiqSell = baseline.sellLiq + netChangeSell;
-            this.baselineLiquidity[target.groupKey].sellLiq = newTotalLiqSell; 
+            const newTotalLiqSell = (baseline?.sellLiq ?? 0) + netChangeSell;
+            if (this.baselineLiquidity[target.groupKey]) {
+              this.baselineLiquidity[target.groupKey].sellLiq = newTotalLiqSell;
+            }
             
             const trend = velSell.usdt_drained > velBuy.usdt_drained ? "ALCISTA 📈 (Drenaje Fuerte en Venta)" : "BAJISTA 📉 (Drenaje en Compra)";
             const liqIndicator = netChangeSell > 0 ? "🟢 (Más liquidez)" : (netChangeSell < 0 ? "🔴 (Menos liquidez)" : "⚪ (Igual)");
