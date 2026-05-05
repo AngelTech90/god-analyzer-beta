@@ -189,8 +189,17 @@ class GodModeOrchestrator {
 
     let cycleCount = 0;
     const MAX_CYCLES_BEFORE_CLEANUP = 100;
+    const MAX_RUNTIME_MINUTES = 90; // Force restart every 90 minutes
+    const startTime = Date.now();
+    const MAX_RUNTIME_MS = MAX_RUNTIME_MINUTES * 60 * 1000;
 
     while (true) {
+      // Force restart every 90 minutes to prevent memory issues
+      if (Date.now() - startTime > MAX_RUNTIME_MS) {
+        LoggerSkill.warn(`[HFT] Runtime exceeded ${MAX_RUNTIME_MINUTES} minutes. Forcing restart...`);
+        process.exit(0); // PM2 will auto-restart
+      }
+      
       cycleCount++;
       
       // Periodic cleanup to prevent memory leak

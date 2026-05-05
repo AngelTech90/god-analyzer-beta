@@ -15,6 +15,9 @@ WhatsApp accounting bot for P2P crypto trading. Reads chat "Registros de ordenes
 - **SAVE TO ENGRAM** after: completing any task, discovering a bug, making an architecture decision, fixing data. Start/end sessions always.
 - **STOP OVERENGINEERING**: If user confirms numbers are correct, MOVE ON. Don't fix cosmetic issues unless they affect core functionality.
 - **BASELINE BEFORE REFACTOR**: Always capture outputs before refactoring. Compare after.
+- **90-MINUTE RESTART RULE**: Bot forces restart every 90 minutes via process.exit(0). PM2 auto-restarts. This prevents memory leaks and Chrome CDP hangs from accumulating.
+
+### Chrome Management
 
 ### Financial Engine (DO NOT TOUCH)
 - `runCycleApproximation()` and `computeOperatingStats()` are **CONFIRMED CORRECT**.
