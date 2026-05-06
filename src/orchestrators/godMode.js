@@ -14,6 +14,7 @@ const FeeSkill = require('../skills/fee');
 const ConversionSkill = require('../skills/conversion');
 const VelocitySkill = require('../skills/velocity');
 const ProxySkill = require('../skills/proxy');
+const ChromeManager = require('../skills/chromeManager');
 const ScanAgent = require('../agents/scanAgent');
 
 class GodModeOrchestrator {
@@ -104,6 +105,8 @@ class GodModeOrchestrator {
   async run() {
     LoggerSkill.info("⚡ [GOD MODE] Iniciando Orquestador...");
     
+    await ChromeManager.launchHFT();
+
     let waConnected = await WhatsappSkill.connect();
     let retryCount = 0;
     const MAX_RETRIES = 5;
@@ -196,7 +199,8 @@ class GodModeOrchestrator {
     while (true) {
       // Force restart every 90 minutes to prevent memory issues
       if (Date.now() - startTime > MAX_RUNTIME_MS) {
-        LoggerSkill.warn(`[HFT] Runtime exceeded ${MAX_RUNTIME_MINUTES} minutes. Forcing restart...`);
+        LoggerSkill.warn(`[HFT] Runtime exceeded ${MAX_RUNTIME_MINUTES} minutes. Forcing Chrome and Node restart to free RAM...`);
+        ChromeManager.kill();
         process.exit(0); // PM2 will auto-restart
       }
       

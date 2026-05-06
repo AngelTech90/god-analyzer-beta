@@ -8,6 +8,7 @@ const { exportExpedienteToExcel } = require('../skills/excelExporter');
 const { classifyAttachment } = require('../skills/attachmentClassifier');
 const { parseFile } = require('../skills/structuredFileParser/index');
 const { extractVideoFrames } = require('../skills/videoFrameExtractor/index');
+const ChromeManager = require('../skills/chromeManager');
 // ExpedienteSender - commented out as file doesn't exist yet
 // const ExpedienteSender = require('../skills/expedienteSender');
 
@@ -2105,7 +2106,16 @@ class AccountingBot {
     this.commandQueue = this.commandQueue || [];
     this.isProcessingQueue = this.isProcessingQueue || false;
 
+    const startTime = Date.now();
+    const MAX_RUNTIME_MS = 90 * 60 * 1000;
+
     while (true) {
+      if (Date.now() - startTime > MAX_RUNTIME_MS) {
+        LoggerSkill.warn(`[Accounting] Runtime exceeded 90 minutes. Forcing Chrome and Node restart to free RAM...`);
+        ChromeManager.kill();
+        process.exit(0);
+      }
+
       try {
         const messages = await this.page.$$('div.message-in, div.message-out');
         if (messages.length > 0) {
@@ -2163,6 +2173,8 @@ class AccountingBot {
    */
   async run() {
     LoggerSkill.info('[Accounting] === Accounting Bot Starting ===');
+
+    await ChromeManager.launchAccounting();
 
     // A) Connect and navigate
     await this.connectToWhatsApp();
