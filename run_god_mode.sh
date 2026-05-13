@@ -4,6 +4,9 @@
 # GOD VISUALIZER - SISTEMA DE ALERTA P2P HFT
 # ==========================================
 
+PORT=9222
+PROFILE_DIR="$HOME/.config/whatsapp-bot-profile"
+
 # Comando de limpieza total (Kill Switch)
 if [ "$1" == "stop" ]; then
   echo "🛑 INICIANDO PROTOCOLO DE LIMPIEZA (KILL SWITCH) 🛑"
@@ -20,17 +23,32 @@ fi
 echo "=========================================="
 echo "⚡ INICIANDO PROTOCOLO GOD VISUALIZER ⚡"
 echo "=========================================="
-echo "Chrome CDP lifecycle is now managed directly by Node.js."
 
-# Limpiamos procesos viejos
-npx pm2 delete all > /dev/null 2>&1
-pkill -f "whatsapp-bot-profile" > /dev/null 2>&1 || true
+# 1. Verificar si Chrome CDP está activo
+if ! nc -z localhost $PORT; then
+  echo "🔄 Iniciando Chrome CDP en el puerto $PORT en segundo plano..."
+  
+  CHROME_BIN="google-chrome"
+  if ! command -v $CHROME_BIN &> /dev/null; then
+    CHROME_BIN="chromium-browser"
+  fi
+  
+  # Ejecutamos Chrome con --no-sandbox y lo mandamos al fondo
+  nohup $CHROME_BIN --no-sandbox --remote-debugging-port=$PORT --user-data-dir="$PROFILE_DIR" https://web.whatsapp.com > /dev/null 2>&1 &
+  sleep 4
+else
+  echo "✅ Enlace de Comunicaciones (WhatsApp CDP) detectado en puerto $PORT."
+fi
 
-# Arrancamos el script
+# Limpiamos procesos viejos de PM2
+npx pm2 delete god-visualizer > /dev/null 2>&1
+
 echo "🚀 Levantando la Ametralladora HFT en segundo plano..."
 npx pm2 start src/orchestrators/godMode.js --name "god-visualizer" \
   --max-memory-restart 800M \
   --restart-delay 3000 \
+  --max-restarts 15 \
+  --exp-backoff-restart-delay 100 \
   --node-args="--max-old-space-size=1024"
 
 echo "=========================================="
