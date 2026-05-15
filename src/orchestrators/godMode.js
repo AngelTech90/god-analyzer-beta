@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { execSync } = require('child_process');
 const pLimit = require('p-limit');
 const StorageSkill = require('../skills/storage');
 const LoggerSkill = require('../skills/logger');
@@ -196,8 +197,10 @@ class GodModeOrchestrator {
     while (true) {
       // Force restart every 90 minutes to prevent memory issues
       if (Date.now() - startTime > MAX_RUNTIME_MS) {
-        LoggerSkill.warn(`[HFT] Runtime exceeded ${MAX_RUNTIME_MINUTES} minutes. Forcing restart...`);
-        process.exit(0); // PM2 will auto-restart
+        LoggerSkill.warn(`[HFT] Session expired (${MAX_RUNTIME_MINUTES} min). Restarting...`);
+        const { exec } = require('child_process');
+        exec('bash /root/Desktop/god-analyzer-beta/restart-hft.sh', (err) => {});
+        process.exit(0);
       }
       
       cycleCount++;
@@ -223,19 +226,25 @@ class GodModeOrchestrator {
           // REGLA 1: BLOQUES = SOLO REPORTE DE LIQUIDEZ. CERO BRECHAS.
           // ==========================================
           
-          await NavigateSkill.goto(page, target.buyUrl);
+          const navRes1 = await NavigateSkill.goto(page, target.buyUrl);
           const filterRes1 = await MerchantFilterSkill.setVerified(page, true);
-          
           const buyRes = await ScrapeSkill.extractPage(page);
           const buyAds = buyRes.success ? buyRes.ads : [];
-          if (filterRes1.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
+          if (!navRes1.success || !filterRes1.success || !buyRes.success) {
+            consecutiveBans++;
+          } else {
+            consecutiveBans = 0;
+          }
 
-          await NavigateSkill.goto(page, target.sellUrl);
+          const navRes2 = await NavigateSkill.goto(page, target.sellUrl);
           const filterRes2 = await MerchantFilterSkill.setVerified(page, true);
-          
           const sellRes = await ScrapeSkill.extractPage(page);
           const sellAds = sellRes.success ? sellRes.ads : [];
-          if (filterRes2.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
+          if (!navRes2.success || !filterRes2.success || !sellRes.success) {
+            consecutiveBans++;
+          } else {
+            consecutiveBans = 0;
+          }
 
           // Actualizar Velocity
           const velBuy = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_BUY`], buyAds);
@@ -276,9 +285,8 @@ if (hasMovement) {
           // ==========================================
           
           // --- A. MAKER BUY (Página SELL, No Verificados) ---
-          await NavigateSkill.goto(page, target.sellUrl);
-          const filterRes3 = await MerchantFilterSkill.setVerified(page, false);
-          if (filterRes3.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
+          const navResA = await NavigateSkill.goto(page, target.sellUrl);
+          const filterResA = await MerchantFilterSkill.setVerified(page, false);
           
           const chunk15 = ConversionSkill.calculateStandardLimit(capitalVes, refPrice, 15);
           const chunk25 = ConversionSkill.calculateStandardLimit(capitalVes, refPrice, 25);
@@ -288,6 +296,12 @@ if (hasMovement) {
           await FilterSkill.setAmount(page, minRecompraVes);
           
           const makerBuyRes = await ScrapeSkill.extractPage(page);
+          if (!navResA.success || !filterResA.success || !makerBuyRes.success) {
+            consecutiveBans++;
+          } else {
+            consecutiveBans = 0;
+          }
+          
           let makerBuyAds = makerBuyRes.success ? makerBuyRes.ads : [];
           makerBuyAds = makerBuyAds.filter(ad => ad.pay_time_mins !== 45);
 
@@ -299,14 +313,19 @@ if (hasMovement) {
           this.previousState[`${target.groupKey}_SELL`] = makerBuyAds;
 
           // --- B. MAKER SELL (Página BUY, No Verificados) ---
-          await NavigateSkill.goto(page, target.buyUrl);
-          const filterRes4 = await MerchantFilterSkill.setVerified(page, false);
-          if (filterRes4.reason === 'btn_not_found') consecutiveBans++; else consecutiveBans = 0;
+          const navResB = await NavigateSkill.goto(page, target.buyUrl);
+          const filterResB = await MerchantFilterSkill.setVerified(page, false);
           
           const ventaLimitVes = Math.ceil((1000 * refPrice) / 1000) * 1000;
           await FilterSkill.setAmount(page, ventaLimitVes);
           
           const makerSellRes = await ScrapeSkill.extractPage(page);
+          if (!navResB.success || !filterResB.success || !makerSellRes.success) {
+            consecutiveBans++;
+          } else {
+            consecutiveBans = 0;
+          }
+          
           let makerSellAds = makerSellRes.success ? makerSellRes.ads : [];
 
           if (makerSellAds.length > 0) {
@@ -407,7 +426,7 @@ if (hasMovement) {
           LoggerSkill.warn("🚨 [ANTI-BAN] Detectado bloqueo de Cloudflare/Binance (3 fallos seguidos). Rotando IP...");
           const newProxy = ProxySkill.getNextProxy();
           LoggerSkill.info(`[ANTI-BAN] Cambiando a túnel VPN SOCKS5: ${newProxy}`);
-          WhatsappSkill.enqueueMessage(`🔄 *HFT ROTACIÓN VPN*\nBinance bloqueó la IP. Saltando al nodo: ${newProxy}`, this.groupsMap['NORMAL_Banesco']);
+          //WhatsappSkill.enqueueMessage(`🔄 *HFT ROTACIÓN VPN*\nBinance bloqueó la IP. Saltando al nodo: ${newProxy}`, this.groupsMap['NORMAL_Banesco']);
           
           await BrowserSkill.close(browser, page);
           await initBrowser();

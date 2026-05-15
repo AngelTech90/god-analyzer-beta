@@ -181,7 +181,7 @@ const WhatsappSkill = {
       // It's the contenteditable div inside the footer
       const messageInputSelector = 'footer div[contenteditable="true"]';
       
-      await WhatsappSkill.waPage.waitForSelector(messageInputSelector, { state: 'visible', timeout: 5000 });
+      await WhatsappSkill.waPage.waitForSelector(messageInputSelector, { state: 'visible', timeout: 15000 });
       const messageInput = WhatsappSkill.waPage.locator(messageInputSelector).first();
 
       // Atomic fill to prevent React re-renders breaking our typing
