@@ -1,6 +1,5 @@
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
 const pLimit = require('p-limit');
 const StorageSkill = require('../skills/storage');
 const LoggerSkill = require('../skills/logger');
@@ -190,18 +189,11 @@ class GodModeOrchestrator {
 
     let cycleCount = 0;
     const MAX_CYCLES_BEFORE_CLEANUP = 100;
-    const MAX_RUNTIME_MINUTES = 90; // Force restart every 90 minutes
+    const MAX_RUNTIME_MINUTES = 600; // For logging only, actual restart handled by hft_monitor.py
     const startTime = Date.now();
-    const MAX_RUNTIME_MS = MAX_RUNTIME_MINUTES * 60 * 1000;
 
     while (true) {
-      // Force restart every 90 minutes to prevent memory issues
-      if (Date.now() - startTime > MAX_RUNTIME_MS) {
-        LoggerSkill.warn(`[HFT] Session expired (${MAX_RUNTIME_MINUTES} min). Restarting...`);
-        const { exec } = require('child_process');
-        exec('bash /root/Desktop/god-analyzer-beta/restart-hft.sh', (err) => {});
-        process.exit(0);
-      }
+      // Session timeout and restart handled by hft_monitor.py (Python 24/7)
       
       cycleCount++;
       
