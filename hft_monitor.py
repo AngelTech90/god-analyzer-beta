@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 HFT Bot 24/7 Monitor
-Monitors and restarts god-visualizer bot every 90 minutes.
-Runs completely external to Node.js.
+- Bot self-restarts every 60s via process.exit(0) + PM2 auto-restart
+- Monitor watches for catastrophic failure (PM2 crash loop exhaustion)
+- Full restart + proxy refresh only when bot stays dead
 """
 
 import subprocess
@@ -11,22 +12,37 @@ import signal
 import sys
 import os
 
-SESSION_TIMEOUT_SECONDS = 90 * 60  # 90 minutes
 BOT_SCRIPT = "/root/Desktop/god-analyzer-beta/run_god_mode.sh"
 BOT_NAME = "god-visualizer"
+PROXY_RESTART_CMD = "sudo /usr/local/bin/multi-vpn-proxy.sh restart"
+CHECK_INTERVAL = 15  # check every 15 seconds
+MAX_DEAD_TIME = 180  # 3 min dead before full restart
+
 
 def log(msg):
     print(f"[HFT-MONITOR] {msg}", flush=True)
 
+
 def stop_bot():
-    """Kill existing bot process"""
     log("Stopping bot...")
     subprocess.run(["npx", "pm2", "delete", BOT_NAME], capture_output=True)
     subprocess.run(["pkill", "-f", "godMode.js"], capture_output=True)
     time.sleep(2)
 
+
+def restart_proxy():
+    log("🔄 Restarting proxy system...")
+    subprocess.Popen(
+        PROXY_RESTART_CMD,
+        shell=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL
+    )
+    time.sleep(10)
+    log("✅ Proxy restart initiated")
+
+
 def start_bot():
-    """Start bot via bash script"""
     log("Starting bot...")
     subprocess.Popen(
         ["bash", BOT_SCRIPT],
@@ -36,50 +52,59 @@ def start_bot():
     )
     time.sleep(5)
 
-def check_bot_running():
-    """Check if bot process is alive"""
+
+def bot_is_alive():
+    """Check if PM2 considers the bot online"""
     result = subprocess.run(
         ["npx", "pm2", "status", BOT_NAME],
-        capture_output=True,
-        text=True
+        capture_output=True, text=True
     )
-    return "online" in result.stdout.lower() or "errored" not in result.stdout.lower()
+    out = result.stdout.lower()
+    return "online" in out
+
+
+def full_restart(reason=""):
+    log(f"🔥 FULL RESTART: {reason}")
+    stop_bot()
+    restart_proxy()
+    start_bot()
+    log("✅ Full restart complete")
+
 
 def signal_handler(sig, frame):
-    log("Received shutdown signal. Stopping bot...")
+    log("Shutdown signal received. Stopping bot...")
     stop_bot()
     sys.exit(0)
 
+
 def main():
-    log(f"🚀 HFT BOT 24/7 MONITOR STARTED")
-    log(f"Session timeout: {SESSION_TIMEOUT_SECONDS//60} minutes")
-    log(f"Bot script: {BOT_SCRIPT}")
+    log("🚀 HFT MONITOR STARTED")
+    log(f"Bot self-restarts every 60s via PM2")
+    log(f"Monitor intervention: only if bot dead >{MAX_DEAD_TIME}s")
     log("-" * 50)
 
-    # Handle shutdown signals
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    # Initial start
     start_bot()
 
-    session_count = 0
+    dead_since = None
 
     while True:
-        session_count += 1
-        log(f"📊 Session #{session_count} started")
+        time.sleep(CHECK_INTERVAL)
 
-        # Wait for session timeout
-        time.sleep(SESSION_TIMEOUT_SECONDS)
+        if bot_is_alive():
+            dead_since = None
+            continue
 
-        # Session expired - restart
-        log("⏰ Session expired. Restarting bot...")
+        # Bot is not alive
+        if dead_since is None:
+            dead_since = time.time()
+            log(f"⚠️ Bot not alive. Waiting {MAX_DEAD_TIME}s before intervention...")
+        elif time.time() - dead_since > MAX_DEAD_TIME:
+            full_restart(f"Bot dead >{MAX_DEAD_TIME}s (PM2 crash loop exhausted)")
+            dead_since = None
 
-        stop_bot()
-        time.sleep(3)
-        start_bot()
-
-        log(f"✅ Session #{session_count} complete. Bot restarted.")
 
 if __name__ == "__main__":
     main()
