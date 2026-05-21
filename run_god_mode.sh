@@ -32,7 +32,7 @@ if ! nc -z localhost 9222; then
   fi
   
   # Ejecutamos Chrome y lo mandamos al fondo
-  nohup $CHROME_BIN --remote-debugging-port=9222 --user-data-dir="$HOME/.config/whatsapp-bot-profile" https://web.whatsapp.com > /dev/null 2>&1 &
+  nohup $CHROME_BIN --new-window --no-first-run --no-default-browser-check --no-sandbox --remote-debugging-port=9222 --user-data-dir="$HOME/.config/whatsapp-bot-profile" https://web.whatsapp.com > /dev/null 2>&1 &
   sleep 4
 else
   echo "✅ Enlace de Comunicaciones (WhatsApp CDP) detectado en puerto 9222."

@@ -189,13 +189,14 @@ class GodModeOrchestrator {
 
     let cycleCount = 0;
     const MAX_CYCLES_BEFORE_CLEANUP = 100;
-    const MAX_RUNTIME_MS = 60 * 1000; // Restart every 60 seconds
+    const MAX_RUNTIME_MINUTES = 90;
+    const MAX_RUNTIME_MS = MAX_RUNTIME_MINUTES * 60 * 1000; // Restart every 90 minutes
     const startTime = Date.now();
 
     while (true) {
-      // Force restart every 60 seconds to keep connections fresh
+      // Force restart every 90 minutes to keep connections fresh
       if (Date.now() - startTime > MAX_RUNTIME_MS) {
-        LoggerSkill.warn(`[HFT] Runtime exceeded 60 seconds. Forcing restart...`);
+        LoggerSkill.warn(`[HFT] Runtime exceeded ${MAX_RUNTIME_MINUTES} minutes. Forcing restart...`);
         process.exit(0); // PM2 auto-restarts
       }
       
