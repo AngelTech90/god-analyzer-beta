@@ -172,9 +172,8 @@ class GodModeOrchestrator {
     let consecutiveBans = 0;
     let browser, page;
 
-    const initBrowser = async () => {
-      const currentProxy = ProxySkill.getCurrentProxy();
-      const session = await BrowserSkill.launchHeadless(currentProxy);
+    const initBrowser = async (proxyUrl) => {
+      const session = await BrowserSkill.launchHeadless(proxyUrl);
       browser = session.browser;
       page = session.page;
 
@@ -185,7 +184,8 @@ class GodModeOrchestrator {
       });
     };
 
-    await initBrowser();
+    // Inicia el primer browser (se rotará en cada ciclo)
+    await initBrowser(ProxySkill.getNextProxy());
 
     let cycleCount = 0;
     const MAX_CYCLES_BEFORE_CLEANUP = 100;
@@ -201,6 +201,14 @@ class GodModeOrchestrator {
       }
       
       cycleCount++;
+      
+      // ROTACIÓN DE PROXY EN CADA CICLO (EVASIÓN PROACTIVA)
+      if (cycleCount > 1) {
+        const nextProxy = ProxySkill.getNextProxy();
+        LoggerSkill.info(`[ANTI-BAN] Rotando IP preventivamente para el ciclo ${cycleCount}. Túnel: ${nextProxy || 'IP Local'}`);
+        await BrowserSkill.close(browser, page);
+        await initBrowser(nextProxy);
+      }
       
       // Periodic cleanup to prevent memory leak
       if (cycleCount % MAX_CYCLES_BEFORE_CLEANUP === 0) {
@@ -426,7 +434,7 @@ if (hasMovement) {
           //WhatsappSkill.enqueueMessage(`🔄 *HFT ROTACIÓN VPN*\nBinance bloqueó la IP. Saltando al nodo: ${newProxy}`, this.groupsMap['NORMAL_Banesco']);
           
           await BrowserSkill.close(browser, page);
-          await initBrowser();
+          await initBrowser(newProxy);
           
           consecutiveBans = 0;
           break; // Rompemos el ciclo para empezar limpio
