@@ -136,6 +136,8 @@ class GodModeOrchestrator {
           ? (side === 'BUY' ? `https://p2p.binance.com/en/trade/${t.method}/USDT?fiat=VES` : `https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=${t.method}`)
           : `https://p2p.binance.com/en/trade/blockTrade/${side.toLowerCase()}?fiat=VES&payment=${t.method}&asset=USDT`;
 
+        const proxyUrl = ProxySkill.getNextProxy();
+
         jobs.push(limit(() => new ScanAgent({
           url,
           payment_method: t.method,
@@ -144,7 +146,8 @@ class GodModeOrchestrator {
           merchant_filter: 'ALL',
           ves_amount: null,
           max_pages: 999,
-          use_headless: true
+          use_headless: true,
+          proxy_url: proxyUrl
         }).execute()));
       });
     });
@@ -189,14 +192,13 @@ class GodModeOrchestrator {
 
     let cycleCount = 0;
     const MAX_CYCLES_BEFORE_CLEANUP = 100;
-    const MAX_RUNTIME_MINUTES = 90;
-    const MAX_RUNTIME_MS = MAX_RUNTIME_MINUTES * 60 * 1000; // Restart every 90 minutes
+    const MAX_RUNTIME_MS = 60 * 1000; // Restart every 60 seconds
     const startTime = Date.now();
 
     while (true) {
       // Force restart every 90 minutes to keep connections fresh
       if (Date.now() - startTime > MAX_RUNTIME_MS) {
-        LoggerSkill.warn(`[HFT] Runtime exceeded ${MAX_RUNTIME_MINUTES} minutes. Forcing restart...`);
+        LoggerSkill.warn(`[HFT] Runtime exceeded 60 seconds. Forcing restart...`);
         process.exit(0); // PM2 auto-restarts
       }
       

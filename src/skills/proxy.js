@@ -7,7 +7,7 @@ const ProxySkill = {
 
   getNextProxy: () => {
     ProxySkill.currentIndex++;
-    if (ProxySkill.currentIndex > ProxySkill.ports.length) {
+    if (ProxySkill.currentIndex >= ProxySkill.ports.length) {
       LoggerSkill.warn("[ProxySkill] Cycle complete (13 IPs). Resetting to default IP.");
       ProxySkill.currentIndex = -1;
     }

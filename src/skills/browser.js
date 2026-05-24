@@ -37,7 +37,7 @@ const BrowserSkill = {
    */
   launch: async () => {
     try {
-      const browser = await chromium.connectOverCDP('http://localhost:9222', { timeout: 30000 });
+      const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 30000 });
       const context = browser.contexts()[0];
       const page = await context.newPage();
 

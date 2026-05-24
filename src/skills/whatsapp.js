@@ -58,7 +58,7 @@ const WhatsappSkill = {
           await new Promise(r => setTimeout(r, 3000));
         }
         
-        WhatsappSkill.browser = await chromium.connectOverCDP('http://localhost:9222', { timeout: 25000 });
+        WhatsappSkill.browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 25000 });
         
         const contexts = WhatsappSkill.browser.contexts();
         

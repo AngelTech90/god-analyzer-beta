@@ -17,9 +17,9 @@ class ScanAgent {
     const { url, payment_method, side, trade_type, merchant_filter, ves_amount, max_pages, use_headless } = this.config;
 
     try {
-      LoggerSkill.info(`[ScanAgent] Starting job: ${payment_method} | ${side} | ${trade_type} | ${merchant_filter}`);
+      LoggerSkill.info(`[ScanAgent] Starting job: ${payment_method} | ${side} | ${trade_type} | ${merchant_filter}${this.config.proxy_url ? ` | Proxy: ${this.config.proxy_url}` : ''}`);
       
-      const browserState = use_headless ? await BrowserSkill.launchHeadless() : await BrowserSkill.launch();
+      const browserState = use_headless ? await BrowserSkill.launchHeadless(this.config.proxy_url) : await BrowserSkill.launch();
       browser = browserState.browser;
       page = browserState.page;
 
