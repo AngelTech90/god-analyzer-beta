@@ -40,20 +40,25 @@ fi
 pkill -f "remote-debugging-port=9222" 2>/dev/null || true
 sleep 1
 
-# Abrir Chrome CDP con perfil WhatsApp en puerto 9222
+# Abrir Chrome CDP con perfil WhatsApp en puerto 9222 (launcher endurecido:
+# valida display, limpia locks, --disable-gpu, verifica puerto ya activo)
 echo "🔄 Abriendo Chrome CDP en puerto 9222 con sesión WhatsApp..."
-CHROME_BIN="google-chrome"
-if ! command -v $CHROME_BIN &> /dev/null; then
-  CHROME_BIN="chromium-browser"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROFILE_DIR="$HOME/.config/whatsapp-bot-profile" "$SCRIPT_DIR/scripts/start_chrome_cdp.sh" 9222 &
+
+# Esperar a que CDP responda de verdad (máx 30s, sin ciegas)
+CDP_READY=0
+for i in $(seq 1 30); do
+  if curl -s --max-time 2 http://127.0.0.1:9222/json/version >/dev/null 2>&1; then
+    CDP_READY=1
+    break
+  fi
+  sleep 1
+done
+if [ "$CDP_READY" -ne 1 ]; then
+  echo "❌ Chrome CDP no respondió en el puerto 9222 tras 30s. Revisa logs."
+  exit 1
 fi
-
-nohup $CHROME_BIN \
-  --no-sandbox \
-  --remote-debugging-port=9222 \
-  --user-data-dir="$HOME/.config/whatsapp-bot-profile" \
-  https://web.whatsapp.com > /dev/null 2>&1 &
-
-sleep 4
 echo "✅ Chrome CDP listo en puerto 9222."
 
 # Arrancar PM2

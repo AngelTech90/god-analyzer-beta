@@ -16,7 +16,7 @@
 set -euo pipefail
 
 PORT="${1:-9222}"
-PROFILE_DIR="$HOME/.chrome-cdp-${PORT}"
+PROFILE_DIR="${PROFILE_DIR:-$HOME/.chrome-cdp-${PORT}}"
 START_URL="${START_URL:-https://web.whatsapp.com}"
 
 CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || true)"
