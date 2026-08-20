@@ -44,13 +44,8 @@ class NormalP2POrchestrator {
           ves_amount: side === 'BUY' ? rounded_capital : sell_filter_amount
         };
 
-        if (this.config.include_verified_scan) {
-          jobs.push(limit(() => new ScanAgent({ ...baseJob, merchant_filter: 'VERIFIED' }).execute()));
-        }
-
-        if (this.config.include_unverified_scan) {
-          jobs.push(limit(() => new ScanAgent({ ...baseJob, merchant_filter: 'ALL' }).execute()));
-        }
+        // Merchant filter FROZEN — single default-view job per side
+        jobs.push(limit(() => new ScanAgent({ ...baseJob, merchant_filter: 'DEFAULT' }).execute()));
       });
     });
 

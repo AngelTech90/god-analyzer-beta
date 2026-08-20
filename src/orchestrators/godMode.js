@@ -7,7 +7,6 @@ const WhatsappSkill = require('../skills/whatsapp');
 const BrowserSkill = require('../skills/browser');
 const NavigateSkill = require('../skills/navigate');
 const FilterSkill = require('../skills/filter');
-const MerchantFilterSkill = require('../skills/merchantFilter');
 const ScrapeSkill = require('../skills/scrape');
 const LiquiditySkill = require('../skills/liquidity');
 const FeeSkill = require('../skills/fee');
@@ -144,7 +143,7 @@ class GodModeOrchestrator {
           payment_method: t.method,
           side,
           trade_type: t.type,
-          merchant_filter: 'ALL',
+          merchant_filter: 'DEFAULT',
           ves_amount: null,
           max_pages: 999,
           use_headless: true,
@@ -235,20 +234,18 @@ class GodModeOrchestrator {
           // ==========================================
           
           const navRes1 = await NavigateSkill.goto(page, target.buyUrl);
-          const filterRes1 = await MerchantFilterSkill.setVerified(page, true);
           const buyRes = await ScrapeSkill.extractPage(page);
           const buyAds = buyRes.success ? buyRes.ads : [];
-          if (!navRes1.success || !filterRes1.success || !buyRes.success) {
+          if (!navRes1.success || !buyRes.success) {
             consecutiveBans++;
           } else {
             consecutiveBans = 0;
           }
 
           const navRes2 = await NavigateSkill.goto(page, target.sellUrl);
-          const filterRes2 = await MerchantFilterSkill.setVerified(page, true);
           const sellRes = await ScrapeSkill.extractPage(page);
           const sellAds = sellRes.success ? sellRes.ads : [];
-          if (!navRes2.success || !filterRes2.success || !sellRes.success) {
+          if (!navRes2.success || !sellRes.success) {
             consecutiveBans++;
           } else {
             consecutiveBans = 0;
@@ -292,9 +289,8 @@ if (hasMovement) {
           // REGLA 2: NORMALES = ACTIVIDAD + MAKER-MAKER + TAKER-MAKER (EXCEPCIÓN BANESCO)
           // ==========================================
           
-          // --- A. MAKER BUY (Página SELL, No Verificados) ---
+          // --- A. MAKER BUY (Página SELL, Vista Default) ---
           const navResA = await NavigateSkill.goto(page, target.sellUrl);
-          const filterResA = await MerchantFilterSkill.setVerified(page, false);
           
           const chunk15 = ConversionSkill.calculateStandardLimit(capitalVes, refPrice, 15);
           const chunk25 = ConversionSkill.calculateStandardLimit(capitalVes, refPrice, 25);
@@ -304,7 +300,7 @@ if (hasMovement) {
           await FilterSkill.setAmount(page, minRecompraVes);
           
           const makerBuyRes = await ScrapeSkill.extractPage(page);
-          if (!navResA.success || !filterResA.success || !makerBuyRes.success) {
+          if (!navResA.success || !makerBuyRes.success) {
             consecutiveBans++;
           } else {
             consecutiveBans = 0;
@@ -320,15 +316,14 @@ if (hasMovement) {
           const velSell = VelocitySkill.calculateDelta(this.previousState[`${target.groupKey}_SELL`], makerBuyAds);
           this.previousState[`${target.groupKey}_SELL`] = makerBuyAds;
 
-          // --- B. MAKER SELL (Página BUY, No Verificados) ---
+          // --- B. MAKER SELL (Página BUY, Vista Default) ---
           const navResB = await NavigateSkill.goto(page, target.buyUrl);
-          const filterResB = await MerchantFilterSkill.setVerified(page, false);
           
           const ventaLimitVes = Math.ceil((1000 * refPrice) / 1000) * 1000;
           await FilterSkill.setAmount(page, ventaLimitVes);
           
           const makerSellRes = await ScrapeSkill.extractPage(page);
-          if (!navResB.success || !filterResB.success || !makerSellRes.success) {
+          if (!navResB.success || !makerSellRes.success) {
             consecutiveBans++;
           } else {
             consecutiveBans = 0;
@@ -385,7 +380,7 @@ if (hasMovement) {
             if (makerMakerProfit.net_profit_pct >= 0.20 && makerMakerProfit.net_profit_pct < 100) {
               const profitMsg = `🔥 *OPORTUNIDAD MAKER-MAKER* 🔥\n` +
                 `💵 *Profit USDT:* ${makerMakerProfit.net_profit_pct}% (+${makerMakerProfit.net_profit_usdt} USDT)\n` +
-                `🏦 *Método:* ${target.method} (No Verificados)\n` +
+                `🏦 *Método:* ${target.method} (Vista Default)\n` +
                 `📉 *1. Vender USDT a:* ${ourMakerSellPrice} VES\n` +
                 `💰 *Mínimo Venta Sugerido:* ${ventaLimitVes} VES\n` +
                 `📈 *2. Recomprar USDT a:* ${ourMakerBuyPrice} VES\n` +
@@ -415,9 +410,9 @@ if (hasMovement) {
                    
                    const directMsg = `🚨 *VENTA DIRECTA (TAKER-MAKER)* 🚨\n` +
                      `🏦 Método: Banesco (Cruze Bloque -> Normal)\n` +
-                     `📉 *1. Vender directo a (Taker Block):* ${highestBidAd.price_ves} VES (Verificado)\n` +
-                     `💰 *Mínimo del Taker:* ${highestBidAd.min_limit_ves} VES\n` +
-                     `📈 *2. Recomprar en Normal a:* ${ourMakerBuyPrice} VES (No Verificado)\n` +
+                      `📉 *1. Vender directo a (Taker Block):* ${highestBidAd.price_ves} VES\n` +
+                      `💰 *Mínimo del Taker:* ${highestBidAd.min_limit_ves} VES\n` +
+                      `📈 *2. Recomprar en Normal a:* ${ourMakerBuyPrice} VES (Vista Default)\n` +
                      `💰 *Mínimo Recompra Sugerido:* ${minRecompraVes} VES\n` +
                      `💰 *Máximo Recompra Sugerido:* ${maxRecompraVes} VES\n` +
                      `💵 Profit USDT Esperado: ${takerMakerProfit.net_profit_pct}% (+${takerMakerProfit.net_profit_usdt} USDT)\n` +

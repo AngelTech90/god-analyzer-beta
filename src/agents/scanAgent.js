@@ -2,7 +2,6 @@ const LoggerSkill = require("../skills/logger");
 const BrowserSkill = require('../skills/browser');
 const NavigateSkill = require('../skills/navigate');
 const FilterSkill = require('../skills/filter');
-const MerchantFilterSkill = require('../skills/merchantFilter');
 const PaginateSkill = require('../skills/paginate');
 const LiquiditySkill = require('../skills/liquidity');
 const StorageSkill = require('../skills/storage');
@@ -28,17 +27,13 @@ class ScanAgent {
       if (!navRes.success) throw new Error(`Navigation failed: ${navRes.reason}`);
 
       // 2. Filters (Only for NORMAL trades)
+      // NOTE: Merchant filter FROZEN — pages are scraped in default view (no drawer manipulation)
       if (trade_type === 'NORMAL') {
         // Amount Filter
         if (ves_amount) {
           const filterRes = await FilterSkill.setAmount(page, ves_amount);
           if (!filterRes.success) LoggerSkill.warn(`[ScanAgent] Amount filter issue: ${filterRes.reason}`);
         }
-
-        // Merchant Filter (Verified/All)
-        const wantVerified = merchant_filter === 'VERIFIED';
-        const merchRes = await MerchantFilterSkill.setVerified(page, wantVerified);
-        if (!merchRes.success) LoggerSkill.warn(`[ScanAgent] Merchant filter issue: ${merchRes.reason}`);
       }
 
       // 3. Paginate & Scrape
