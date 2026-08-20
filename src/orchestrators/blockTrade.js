@@ -1,6 +1,7 @@
 const LoggerSkill = require("../skills/logger");
 const pLimit = require('p-limit');
 const ScanAgent = require('../agents/scanAgent');
+const Urls = require('../config/urls');
 
 class BlockTradeOrchestrator {
   constructor(config) {
@@ -21,10 +22,10 @@ class BlockTradeOrchestrator {
         let url = '';
         if (side === 'BUY') {
           // Block Trade BUY
-          url = `https://p2p.binance.com/en/trade/blockTrade/buy?fiat=VES&payment=${pm}&asset=USDT`;
+          url = Urls.blockBuyUrl(pm);
         } else {
           // Block Trade SELL
-          url = `https://p2p.binance.com/en/trade/blockTrade/sell?fiat=VES&payment=${pm}&asset=USDT`;
+          url = Urls.blockSellUrl(pm);
         }
 
         jobs.push(limit(() => new ScanAgent({

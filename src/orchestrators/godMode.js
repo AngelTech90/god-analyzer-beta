@@ -14,6 +14,7 @@ const FeeSkill = require('../skills/fee');
 const ConversionSkill = require('../skills/conversion');
 const VelocitySkill = require('../skills/velocity');
 const ProxySkill = require('../skills/proxy');
+const Urls = require('../config/urls');
 const ScanAgent = require('../agents/scanAgent');
 
 class GodModeOrchestrator {
@@ -52,51 +53,51 @@ class GodModeOrchestrator {
         groupKey: 'BLOCK_BDV',
         method: 'BancoDeVenezuela',
         type: 'BLOCK',
-        buyUrl: 'https://p2p.binance.com/blockTrade/buy?fiat=VES&payment=BancoDeVenezuela&asset=USDT',
-        sellUrl: 'https://p2p.binance.com/blockTrade/sell?fiat=VES&payment=BancoDeVenezuela&asset=USDT'
+        buyUrl: Urls.blockBuyUrl('BancoDeVenezuela'),
+        sellUrl: Urls.blockSellUrl('BancoDeVenezuela')
       },
       {
         groupKey: 'BLOCK_Banesco',
         method: 'Banesco',
         type: 'BLOCK',
-        buyUrl: 'https://p2p.binance.com/blockTrade/buy?fiat=VES&payment=all-payments&asset=USDT',
-        sellUrl: 'https://p2p.binance.com/blockTrade/sell?fiat=VES&payment=all-payments&asset=USDT'
+        buyUrl: Urls.blockBuyUrl('all-payments'),
+        sellUrl: Urls.blockSellUrl('all-payments')
       },
       // ── NORMAL (Liquidez + Maker-Maker + Taker-Maker) ──
       {
         groupKey: 'NORMAL_BNC',
         method: 'BNCBancoNacional',
         type: 'NORMAL',
-        buyUrl: 'https://p2p.binance.com/trade/BNCBancoNacional/USDT?fiat=VES',
-        sellUrl: 'https://p2p.binance.com/trade/sell/USDT?fiat=VES&payment=all-payments'
+        buyUrl: Urls.normalBuyUrl('BNCBancoNacional'),
+        sellUrl: Urls.normalSellUrl('BNCBancoNacional')
       },
       {
         groupKey: 'NORMAL_Banesco',
         method: 'Banesco',
         type: 'NORMAL',
-        buyUrl: 'https://p2p.binance.com/en/trade/Banesco/USDT?fiat=VES',
-        sellUrl: 'https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=Banesco'
+        buyUrl: Urls.normalBuyUrl('Banesco'),
+        sellUrl: Urls.normalSellUrl('Banesco')
       },
       {
         groupKey: 'NORMAL_Mercantil',
         method: 'Mercantil',
         type: 'NORMAL',
-        buyUrl: 'https://p2p.binance.com/en/trade/Mercantil/USDT?fiat=VES',
-        sellUrl: 'https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=Mercantil'
+        buyUrl: Urls.normalBuyUrl('Mercantil'),
+        sellUrl: Urls.normalSellUrl('Mercantil')
       },
       {
         groupKey: 'NORMAL_Provincial',
         method: 'Provincial',
         type: 'NORMAL',
-        buyUrl: 'https://p2p.binance.com/en/trade/Provincial/USDT?fiat=VES',
-        sellUrl: 'https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=Provincial'
+        buyUrl: Urls.normalBuyUrl('Provincial'),
+        sellUrl: Urls.normalSellUrl('Provincial')
       },
       {
         groupKey: 'NORMAL_Bancamiga',
         method: 'Bancamiga',
         type: 'NORMAL',
-        buyUrl: 'https://p2p.binance.com/en/trade/Bancamiga/USDT?fiat=VES',
-        sellUrl: 'https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=Bancamiga'
+        buyUrl: Urls.normalBuyUrl('Bancamiga'),
+        sellUrl: Urls.normalSellUrl('Bancamiga')
       }
     ];
   }
@@ -132,9 +133,9 @@ class GodModeOrchestrator {
 
     this.targets.forEach(t => {
       ['BUY', 'SELL'].forEach(side => {
-        const url = t.type === 'NORMAL' 
-          ? (side === 'BUY' ? `https://p2p.binance.com/en/trade/${t.method}/USDT?fiat=VES` : `https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=${t.method}`)
-          : `https://p2p.binance.com/en/trade/blockTrade/${side.toLowerCase()}?fiat=VES&payment=${t.method}&asset=USDT`;
+        const url = t.type === 'NORMAL'
+          ? (side === 'BUY' ? Urls.normalBuyUrl(t.method) : Urls.normalSellUrl(t.method))
+          : (side === 'BUY' ? Urls.blockBuyUrl(t.method) : Urls.blockSellUrl(t.method));
 
         const proxyUrl = ProxySkill.getNextProxy();
 
@@ -410,7 +411,7 @@ if (hasMovement) {
                  const takerMakerProfit = FeeSkill.volatileProfit(ourMakerBuyPrice, highestBidAd.price_ves, this.config.capital_usdt);
                  if (takerMakerProfit.net_profit_pct >= 0.25 && takerMakerProfit.net_profit_pct < 100) {
                    const blockSellUrl = this.hftSequence.find(t => t.groupKey === 'BLOCK_Banesco').sellUrl;
-                   const directLink = highestBidAd.advertiser_no ? `https://c2c.binance.com/en/advertiserDetail?advertiserNo=${highestBidAd.advertiser_no}` : blockSellUrl;
+                    const directLink = highestBidAd.advertiser_no ? Urls.advertiserUrl(highestBidAd.advertiser_no) : blockSellUrl;
                    
                    const directMsg = `🚨 *VENTA DIRECTA (TAKER-MAKER)* 🚨\n` +
                      `🏦 Método: Banesco (Cruze Bloque -> Normal)\n` +

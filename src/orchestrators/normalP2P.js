@@ -1,6 +1,7 @@
 const LoggerSkill = require("../skills/logger");
 const pLimit = require('p-limit');
 const ScanAgent = require('../agents/scanAgent');
+const Urls = require('../config/urls');
 
 class NormalP2POrchestrator {
   constructor(config) {
@@ -28,10 +29,10 @@ class NormalP2POrchestrator {
         let url = '';
         if (side === 'BUY') {
           // Normal + Verified (BUY)
-          url = `https://p2p.binance.com/en/trade/${pm}/USDT?fiat=VES`;
+          url = Urls.normalBuyUrl(pm);
         } else {
           // Normal + Verified (SELL)
-          url = `https://p2p.binance.com/en/trade/sell/USDT?fiat=VES&payment=${pm}`;
+          url = Urls.normalSellUrl(pm);
         }
 
         const baseJob = {
