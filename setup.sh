@@ -39,7 +39,7 @@ apt_install() {
     $SUDO apt-get update -y
     APT_UPDATED=1
   fi
-  $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
