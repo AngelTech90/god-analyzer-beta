@@ -171,8 +171,14 @@ class GodModeOrchestrator {
       const sellLiq = LiquiditySkill.compute(sellAds).total_usdt;
 
       this.baselineLiquidity[`${t.type}_${t.method}`] = { buyLiq, sellLiq };
-      this.previousState[`${t.type}_${t.method}_BUY`] = [];
-      this.previousState[`${t.type}_${t.method}_SELL`] = [];
+    });
+
+    // Reset velocity state using the SAME groupKey-based keys Phase 2 reads.
+    // (Mismatch here made calculateDelta(undefined,...) return zeros forever,
+    // suppressing ACTIVIDAD/tendency messages for NORMAL_BDV, BLOCK_BDV, NORMAL_BNC.)
+    this.hftSequence.forEach(t => {
+      this.previousState[`${t.groupKey}_BUY`] = [];
+      this.previousState[`${t.groupKey}_SELL`] = [];
     });
 
     LoggerSkill.info("✅ [FASE 1] Carga Pesada Completada. No se volverá a ejecutar en este proceso.");
