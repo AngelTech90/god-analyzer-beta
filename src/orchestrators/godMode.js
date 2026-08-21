@@ -23,6 +23,7 @@ class GodModeOrchestrator {
     StorageSkill.init(this.config.db_path || 'data/p2p_market.db');
     
     this.groupsMap = {
+      'NORMAL_BDV': 'Actividad BDV',
       'NORMAL_Banesco': 'Operativa P2P Banesco 👑',
       'NORMAL_Mercantil': 'Operativa P2P Mercantil 🟠',
       'NORMAL_Provincial': 'Operativa P2P Provincial 🔵',
@@ -33,6 +34,7 @@ class GodModeOrchestrator {
     };
 
     this.targets = [
+      { method: 'BancoDeVenezuela', type: 'NORMAL' },
       { method: 'Banesco', type: 'NORMAL' },
       { method: 'Mercantil', type: 'NORMAL' },
       { method: 'Provincial', type: 'NORMAL' },
@@ -63,6 +65,13 @@ class GodModeOrchestrator {
         sellUrl: Urls.blockSellUrl('all-payments')
       },
       // ── NORMAL (Liquidez + Maker-Maker + Taker-Maker) ──
+      {
+        groupKey: 'NORMAL_BDV',
+        method: 'BancoDeVenezuela',
+        type: 'NORMAL',
+        buyUrl: Urls.normalBuyUrl('BancoDeVenezuela'),
+        sellUrl: Urls.normalSellUrl('BancoDeVenezuela')
+      },
       {
         groupKey: 'NORMAL_BNC',
         method: 'BNCBancoNacional',
