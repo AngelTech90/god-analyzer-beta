@@ -135,9 +135,28 @@ const WhatsappSkill = {
       // Give WhatsApp 1.5 seconds to filter the contact list via React
       await WhatsappSkill.waPage.waitForTimeout(1500);
 
-      // 4. Press Enter to open the first result (which should be the chat we typed)
-      await searchInput.focus();
-      await WhatsappSkill.waPage.keyboard.press('Enter');
+      // 4. Click the result whose title EXACTLY matches chatName. Blind Enter
+      //    opens WhatsApp's top-ranked result, which for prefix names routes
+      //    messages to the wrong group (e.g. 'Actividad BDV' ->
+      //    'Actividad bloques BDV 🟨💎').
+      const exactClicked = await WhatsappSkill.waPage.evaluate((name) => {
+        const wanted = name.trim().toLowerCase();
+        const spans = document.querySelectorAll('#side span[title], div[data-tab] span[title]');
+        for (const s of spans) {
+          if ((s.getAttribute('title') || '').trim().toLowerCase() === wanted) {
+            const row = s.closest('div[role="listitem"], div[role="option"], div[role="row"]') || s;
+            row.click();
+            return true;
+          }
+        }
+        return false;
+      }, chatName);
+
+      if (!exactClicked) {
+        LoggerSkill.warn(`[WhatsappSkill] No exact match for '${chatName}', falling back to first search result`);
+        await searchInput.focus();
+        await WhatsappSkill.waPage.keyboard.press('Enter');
+      }
       
       // Wait for the chat to load (the header title should change)
       await WhatsappSkill.waPage.waitForTimeout(1000);
