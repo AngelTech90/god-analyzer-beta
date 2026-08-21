@@ -48,6 +48,44 @@ if ! display_ok; then
   fi
 fi
 
+# --- Cross-user display fix ---------------------------------------------------
+# Chrome MUST run as the owner of the X session: painting across UIDs breaks
+# MIT-SHM and produces a fully blank window while CDP still reports content.
+if [ "$(id -u)" = "0" ] && [ -n "${DISPLAY:-}" ]; then
+  DISP_NUM="${DISPLAY#:}"; DISP_NUM="${DISP_NUM%%.*}"
+  X_USER="$(stat -c '%U' "/tmp/.X11-unix/X${DISP_NUM}" 2>/dev/null || true)"
+  if [ -n "$X_USER" ] && [ "$X_USER" != "root" ]; then
+    X_HOME="$(getent passwd "$X_USER" | cut -d: -f6)"
+    X_AUTH="$X_HOME/.Xauthority"
+
+    # Migrate profile out of /root if it lives there (keeps WhatsApp session)
+    case "$PROFILE_DIR" in
+      /root/*)
+        NEW_PROFILE="$X_HOME/.config/$(basename "$PROFILE_DIR")"
+        if [ -d "$PROFILE_DIR" ] && [ ! -d "$NEW_PROFILE" ]; then
+          mkdir -p "$(dirname "$NEW_PROFILE")"
+          cp -a "$PROFILE_DIR" "$NEW_PROFILE"
+          chown -R "$X_USER:$X_USER" "$(dirname "$NEW_PROFILE")"
+          echo "Profile migrated: $PROFILE_DIR -> $NEW_PROFILE"
+        fi
+        PROFILE_DIR="$NEW_PROFILE"
+        ;;
+    esac
+
+    echo "Display :${DISP_NUM} belongs to '${X_USER}' — re-executing Chrome as that user..."
+    AUTH_ARGS=()
+    [ -f "$X_AUTH" ] && AUTH_ARGS=("XAUTHORITY=$X_AUTH")
+    RUNUSER_BIN="$(command -v runuser || echo /usr/sbin/runuser)"
+    exec "$RUNUSER_BIN" -u "$X_USER" -- env \
+      DISPLAY="$DISPLAY" \
+      "${AUTH_ARGS[@]}" \
+      HOME="$X_HOME" \
+      USER="$X_USER" \
+      PORT="$PORT" PROFILE_DIR="$PROFILE_DIR" START_URL="$START_URL" \
+      bash "$(readlink -f "$0")" "$PORT"
+  fi
+fi
+
 # --- Stale profile locks (from unclean shutdowns) ----------------------------
 rm -f "$PROFILE_DIR/SingletonLock" "$PROFILE_DIR/SingletonSocket" "$PROFILE_DIR/SingletonCookie" 2>/dev/null || true
 mkdir -p "$PROFILE_DIR"
