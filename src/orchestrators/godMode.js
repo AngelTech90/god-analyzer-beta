@@ -28,7 +28,7 @@ class GodModeOrchestrator {
       'NORMAL_Mercantil': 'Operativa P2P Mercantil 🟠',
       'NORMAL_Provincial': 'Operativa P2P Provincial 🔵',
       'NORMAL_Bancamiga': 'Operativa P2P Bancamiga 🟢',
-      'NORMAL_BNC': 'Operativa BNC',
+      'NORMAL_BNC': 'Operativa BNC 🔴',
       'BLOCK_Banesco': 'Actividad bloques Banesco 🟨💎',
       'BLOCK_BDV': 'Actividad bloques BDV 🟨💎'
     };

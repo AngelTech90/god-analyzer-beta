@@ -127,44 +127,60 @@ const WhatsappSkill = {
       const searchInputSelector = 'input[type="text"][data-tab="3"]';
       await WhatsappSkill.waPage.waitForSelector(searchInputSelector, { state: 'visible', timeout: 10000 });
       
-      // 3. Clear and Type the chat name
+      // 3. Clear and Type the chat name (Escape first closes any leftover
+      //    search/overlay from a previous failed attempt)
+      await WhatsappSkill.waPage.keyboard.press('Escape').catch(() => {});
       const searchInput = WhatsappSkill.waPage.locator(searchInputSelector).first();
       await searchInput.fill(''); // Clear
       await searchInput.fill(chatName);
-      
+
       // Give WhatsApp 1.5 seconds to filter the contact list via React
       await WhatsappSkill.waPage.waitForTimeout(1500);
 
-      // 4. Click the result whose title EXACTLY matches chatName. Blind Enter
-      //    opens WhatsApp's top-ranked result, which for prefix names routes
-      //    messages to the wrong group (e.g. 'Actividad BDV' ->
+      // 4. Click the result whose title EXACTLY matches chatName, falling back
+      //    to a prefix match. Uses a real Playwright click (trusted mouse
+      //    events): DOM .click() from evaluate stopped triggering WhatsApp's
+      //    React handlers, leaving #main closed and every send timing out.
+      //    Blind Enter is NOT used either: it opens WhatsApp's top-ranked
+      //    result, routing messages to the wrong group ('Actividad BDV' ->
       //    'Actividad bloques BDV 🟨💎').
-      const exactClicked = await WhatsappSkill.waPage.evaluate((name) => {
-        const wanted = name.trim().toLowerCase();
-        const spans = document.querySelectorAll('#side span[title], div[data-tab] span[title]');
-        for (const s of spans) {
-          if ((s.getAttribute('title') || '').trim().toLowerCase() === wanted) {
-            const row = s.closest('div[role="listitem"], div[role="option"], div[role="row"]') || s;
-            row.click();
-            return true;
-          }
-        }
+      if (chatName.includes('"')) {
+        LoggerSkill.error(`[WhatsappSkill] Chat name contains quote char, cannot build selector: '${chatName}'`);
+        await DOMCleanerSkill.cleanWhatsAppDOM(WhatsappSkill.waPage);
         return false;
-      }, chatName);
-
-      if (!exactClicked) {
-        LoggerSkill.warn(`[WhatsappSkill] No exact match for '${chatName}', falling back to first search result`);
-        await searchInput.focus();
-        await WhatsappSkill.waPage.keyboard.press('Enter');
       }
-      
-      // Wait for the chat to load (the header title should change)
+      const esc = chatName.trim();
+      let resultLoc = WhatsappSkill.waPage.locator(`#side span[title="${esc}"]`);
+      let matchMode = 'exact';
+      if ((await resultLoc.count()) === 0) {
+        resultLoc = WhatsappSkill.waPage.locator(`#side span[title^="${esc}"]`);
+        matchMode = 'prefix';
+      }
+      if ((await resultLoc.count()) === 0) {
+        LoggerSkill.warn(`[WhatsappSkill] No search result matches '${chatName}'. Skipping send to avoid posting into the wrong chat.`);
+        await WhatsappSkill.waPage.keyboard.press('Escape').catch(() => {});
+        await DOMCleanerSkill.cleanWhatsAppDOM(WhatsappSkill.waPage);
+        return false;
+      }
+      await resultLoc.first().click({ timeout: 8000 });
+
+      // Wait for the conversation panel to actually open
       await WhatsappSkill.waPage.waitForTimeout(1000);
+      const opened = await WhatsappSkill.waPage.evaluate(() => !!document.querySelector('#main'));
+      if (!opened) {
+        LoggerSkill.warn(`[WhatsappSkill] Click on '${chatName}' did not open the conversation panel. Skipping send.`);
+        await DOMCleanerSkill.cleanWhatsAppDOM(WhatsappSkill.waPage);
+        return false;
+      }
 
       // 5. Clean the DOM again to save RAM
       await DOMCleanerSkill.cleanWhatsAppDOM(WhatsappSkill.waPage);
 
-      LoggerSkill.info(`[WhatsappSkill] Switched to chat: ${chatName}`);
+      if (matchMode === 'prefix') {
+        LoggerSkill.info(`[WhatsappSkill] Switched to chat: ${chatName} (prefix match)`);
+      } else {
+        LoggerSkill.info(`[WhatsappSkill] Switched to chat: ${chatName}`);
+      }
       return true;
 
     } catch (error) {
